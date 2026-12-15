@@ -5,6 +5,8 @@ from __future__ import annotations
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import TYPE_CHECKING
 
+from pydantic import ValidationError
+
 from thytrader.backtest.submission import BacktestSubmissionRequest
 from thytrader.evaluation.models import EvaluationWindow
 from thytrader.market_data.models import DatasetTimeframe, parse_candle_interval
@@ -77,7 +79,12 @@ def plan_study(
         windows=tuple(windows),
         warnings=tuple(warnings),
     )
-    return plan.model_copy(update={"plan_fingerprint": plan_fingerprint(plan)})
+    try:
+        identity = plan_fingerprint(plan, request=request)
+    except ValidationError as error:
+        reason = error.errors(include_input=False, include_url=False)[0]["msg"]
+        raise StudyPlanningError(f"Invalid study assumptions: {reason}") from error
+    return plan.model_copy(update={"plan_fingerprint": identity})
 
 
 def study_candidate_count(request: ResearchStudyRequest) -> int:

@@ -367,8 +367,12 @@ not look ahead from OOS.
 `plan-study` derives axis candidates in memory, then rejects windows that cannot fit the selected dataset after warmup and the reserved end-of-window bar (open inventory liquidates at its open). A rejected plan is HTTP 422 `study_window_rejected` and names the field that failed (`evaluation_start` or `evaluation_end`) plus the same suggested ISO range child backtests use. It returns a compact plan summary by default
 (`window_count`, `fold_count`, fingerprints, warnings). Pass `?detail=full` on the HTTP route when
 child windows are required. `submit-study --confirm` snapshots every named strategy and any derived axis
-variants, then submits ordinary backtests, then persists a catalog row. Equivalent effective plans dedupe through
-`plan_fingerprint` even when request bounds differ. Long WFO batches should use
+variants and checks the catalog before submitting child backtests. The same effective windows
+can reuse a study across different outer bounds only when capital, costs, fee history, execution
+stress, selection metric and simulator semantics agree. Re-run comparisons made before
+[ADR 0158](../../docs/decisions/0158-study-plan-assumptions.md) and verify each child's
+`costs` with `show-result`. Multiple fee scenarios on the same dates share one OOS sample.
+Long WFO batches should use
 `submit-study --async --confirm` and poll `show-research-job`. The API pins strategy snapshots, datasets, and evaluation bounds before answering 202; the
 research worker plans and validates async studies (ADR 0103). Acceptance does not mean the plan
 is feasible: poll `show-research-job` and inspect `failed_phase: plan`, `error_code`, and

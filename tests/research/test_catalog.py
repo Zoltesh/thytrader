@@ -31,6 +31,29 @@ def _summary(*, fingerprint: str, kind: str = "oos_holdout") -> StudyCatalogSumm
     )
 
 
+def test_legacy_study_can_be_reindexed_only_after_exact_reproduction() -> None:
+    """Reject a document mismatch before changing its lookup key or publication date."""
+    catalog = InMemoryResearchStudyCatalog()
+    old = _summary(fingerprint="sha256:" + "a" * 64)
+    new = old.model_copy(
+        update={"plan_fingerprint": "sha256:" + "d" * 64, "published_at": datetime.now(UTC)}
+    )
+
+    async def scenario() -> None:
+        await catalog.persist(old, "original")
+        with pytest.raises(StudyCatalogIntegrityError):
+            await catalog.persist(new, "different")
+        assert await catalog.find_by_plan_fingerprint(new.plan_fingerprint) is None
+        await catalog.persist(new, "original")
+        assert await catalog.find_by_plan_fingerprint(old.plan_fingerprint) is None
+        assert await catalog.find_by_plan_fingerprint(new.plan_fingerprint) == "original"
+        assert await catalog.list_summaries() == (
+            old.model_copy(update={"plan_fingerprint": new.plan_fingerprint}),
+        )
+
+    asyncio.run(scenario())
+
+
 def test_in_memory_catalog_finds_equivalent_plan_fingerprint() -> None:
     """Equivalent effective plans resolve to the stored canonical study."""
     catalog = InMemoryResearchStudyCatalog()

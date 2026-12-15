@@ -86,7 +86,7 @@ the earlier record’s status here and in its header. Number 0067 was never assi
 | [0074](0074-multi-book-ledger-bounded-reads.md) | Multi-book fill ledger and bounded deployment list/ledger reads; ops contract v32 | Accepted |
 | [0070](0070-mutation-cli-installation-auth.md) | Shared `request_mutation_json()` wires installation Bearer auth on all mutation CLIs | Accepted |
 | [0072](0072-catalog-health-bounded-gaps-self-complete-ingest.md) | Bounded gap inspection, self-complete ingest, heartbeat during ingest; ops v30 / Alembic 0043 | Accepted — superseded in part by 0085 |
-| [0073](0073-durable-research-jobs.md) | Durable bounded research jobs, plan dedupe, compact planner; ops contract v31 / Alembic 0044 | Accepted — amended by 0092 |
+| [0073](0073-durable-research-jobs.md) | Durable bounded research jobs, plan dedupe, compact planner; ops contract v31 / Alembic 0044 | Accepted — amended by 0092 and [0158](0158-study-plan-assumptions.md) |
 | [0075](0075-fill-atomic-paper-order-status-and-split-state-fail-closed.md) | Fill-atomic paper order status and split-state fail-closed; ops contract v34 | Accepted |
 | [0076](0076-selectable-spot-quote-currencies.md) | Selectable USD/USDC/USDT spot quotes; ops contract v35 | Accepted |
 | [0077](0077-derived-performance-metrics.md) | Sharpe-class ratios as derived `thytrader-performance-metrics-v1`; ops contract v36 | Accepted |
@@ -171,6 +171,7 @@ the earlier record’s status here and in its header. Number 0067 was never assi
 | [0155](0155-parallel-ci.md) | Parallel CI with isolated PostgreSQL workers and browser tests against the production build | Accepted — amends 0063 |
 | [0156](0156-offline-operator-trials.md) | Offline operator trials with separate safety, action and evidence checks | Accepted |
 | [0157](0157-deployment-summary-accounting.md) | Bounded accounting for deployment summaries and settled paper capital in readiness | Accepted |
+| [0158](0158-study-plan-assumptions.md) | Bind study reuse to execution costs, capital, simulator semantics and selection | Accepted |
 
 ## Status values
 

@@ -91,6 +91,16 @@ Plan, submit, and async 202 responses echo `bound_datasets` and the exact `evalu
 `evaluation_end`. These echo fields are outside the canonical plan and study documents and change no
 fingerprint; the internal request carries the bound values, so `request_fingerprint` stays exact.
 
+### Study reuse
+
+The catalog checks `plan_fingerprint` before starting any children. The key binds the ordered
+windows, kind and timeframe to normalized capital, fees, spread, slippage, execution stress,
+rolling tiers and history, selection metric and simulator semantics. An unused tail outside the
+last fold can change the exact request hash without changing this key. Legacy schedule-only keys
+miss. If recomputation reproduces an identical document, the catalog updates only its lookup key
+([ADR 0158](../decisions/0158-study-plan-assumptions.md)). Verify older sensitivity studies
+against the costs recorded on the child results before using them.
+
 ### Per-market variants
 
 A cross-market start may name one top-level `strategy_id` plus `markets[].product_id` (2–8
