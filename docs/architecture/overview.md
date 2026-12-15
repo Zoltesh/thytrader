@@ -5,35 +5,40 @@
 ThyTrader is a modular monolith deployed as multiple supervised processes. Domain packages share one
 repository and release lifecycle, while API and worker processes provide fault and scaling boundaries.
 
-The **primary product surface is agent-driven E2E** (versioned HTTP + confirmation-gated skills;
-[ADR 0030](../decisions/0030-agent-e2e-primary-surface.md)). The SvelteKit UI remains a required
-professional workstation. Product destination is a Coinbase-first research and trading platform
-([ADR 0031](../decisions/0031-coinbase-first-platform-end-state.md)); other exchanges come later.
+The [eight operator skills](../../skills/README.md) are the primary interface for agents
+([ADR 0030](../decisions/0030-agent-e2e-primary-surface.md)). The SvelteKit workstation and
+HTTP clients use the same loopback FastAPI service. The browser polls for changes.
+ThyTrader connects to Coinbase for trading and market data. It does not expose a WebSocket
+server to clients.
 
-The browser, HTTP API, and agent CLIs provide portfolio, market-data, strategy authoring,
-backtests, studies, portfolios, and paper/live deployments of a venue-clock strategy snapshot.
-The portfolio worker takes snapshots; the market-data worker maintains verified 1h, 5m, 15m, 30m,
-6h, 1d, 1m, 2h, and 4h datasets; the execution worker evaluates closed venue candles and submits maker orders
-through a paper broker or Coinbase Advanced Trade REST v3. Paper and live entries pass the
-`thytrader-risk-policy-v1` registry before intent persist.
+| Process | Responsibilities |
+| --- | --- |
+| SvelteKit | Serves the workstation and proxies browser requests to the API. |
+| FastAPI | Validates requests, checks installation credentials for mutations in production, records intent and serves reports. |
+| Portfolio worker | Takes balance snapshots and mirrors the Coinbase Financial Markets (CFM) account. |
+| Market-data worker | Verifies and publishes candles, maintains the ticker feed and polls the CFM catalog and funding rates. |
+| Research workers | Run backtests, studies, campaigns and portfolio replays on verified data. They have no exchange credentials. |
+| Execution worker | Evaluates closed candles, checks risk, manages paper and live orders, reconciles fills and supervises portfolios, agent desks and safety alerts. |
 
-```text
-SvelteKit web UI
-Agent skills / CLIs  (primary product surface)
-      |
-      | loopback REST (no ThyTrader WebSocket; UIs poll)
-      v
-FastAPI API process ---------------- PostgreSQL
-      |                                  |
-Portfolio worker ------------------------+
-Market-data worker ----------------------+
-Execution worker ------------------------+
-Research worker (N processes) -----------+   backtests, studies, portfolio backtests
-      |
-      +---- Coinbase market-data REST
-      +---- Coinbase Advanced Trade REST v3 orders (live only)
-      +---- immutable Parquet datasets <----> Polars / DuckDB
-```
+PostgreSQL holds shared operational state and job coordination. The market-data worker publishes
+immutable Parquet datasets for analysis with Polars and DuckDB. The workers run independently
+of the browser.
+
+Current venue support covers Coinbase Advanced Trade spot and standalone CFM futures strategies.
+See [product scope](../product/vision.md#scope) and the decisions on
+[market data](../decisions/0126-futures-instrument-catalog-read-only.md),
+[account snapshots](../decisions/0127-cfm-futures-account-mirror.md),
+[backtesting](../decisions/0128-futures-backtest-model.md),
+[paper trading](../decisions/0129-paper-futures-books-and-shared-collateral-risk.md)
+and [live futures](../decisions/0134-live-futures-order-path.md).
+
+### Strategy runs
+
+Each start uses a snapshot of the saved rules. A study or backtest never starts a bot.
+Paper and live starts go through the runtime’s risk controls. Only a separately authorized
+live deployment sends strategy orders to Coinbase.
+
+![Backtest, paper and live runs branch independently from a saved strategy](../assets/strategy-runs.svg)
 
 ## Offline evidence companion
 
@@ -63,8 +68,10 @@ full historical economics parity. Commands and capture/privacy limits are in the
     ([ADR 0080](../decisions/0080-per-strategy-workspace-build-test-run-why.md),
     [ADR 0082](../decisions/0082-strategy-root-mutable-strategies-auto-snapshots.md)). Build saves in
     place; results and bots show Current rules / Earlier edit against `current_fingerprint`.
-    `/research`, `/deploy`, old `?version=` links, and fingerprint deep links resolve the owning
-    strategy and redirect; `/backtests` resolves a result's owning strategy client-side. Pure view
+    Bare `/research` hosts frozen campaigns and economic preflight. `/research?strategy=`,
+    `/research?strategy_fingerprint=`, `/deploy`, old `?version=` links, and fingerprint deep links
+    resolve the owning strategy and redirect, and `/backtests` resolves a result's owning strategy
+    client-side. Pure view
     logic (snapshot comparison, library pipeline, live preflight, signal wording) lives in
     `web/src/lib/strategy-workspace.ts` and composes existing endpoints only.
   - A top bar with a breadcrumb, a ⌘K / Ctrl+K command palette (navigation only), an Agent toggle,
@@ -115,13 +122,24 @@ contracts below:
   `GET /api/v1/research/studies/{study_fingerprint}` compose walk-forward / OOS / cross-market /
   sweep / WFO studies from that model and persist catalog rows
   ([research studies](research-studies.md));
+- `/api/v1/research/campaigns` and `/api/v1/research/economics` manage frozen historical or
+  prospective validation campaigns and read-only order economic preflight
+  ([ADR 0109](../decisions/0109-research-publication-projections-and-campaigns.md)).
 - `/api/v1/portfolios` composes portfolios (sleeves with capital weights, cash reserve, shared
   limits, manager settings, an append-only journal), runs async portfolio backtests that combine
-  independently simulated sleeves, deploys a portfolio as one bot per sleeve (start, pause,
-  resume, stop, breaker reset), and carries the manager loop (proposals and the briefing); the
-  execution worker supervises deployed portfolios each cycle and the entry gate applies their caps
-  and latched breakers ([ADR 0088](../decisions/0088-portfolio-model-and-portfolio-backtest.md),
-  [ADR 0091](../decisions/0091-portfolio-deployment-limits-and-manager-proposals.md));
+  independently simulated sleeves alongside an optional `shared_account` replay sharing rolling
+  spot fee turnover, exposure limits, and loss breakers
+  ([ADR 0088](../decisions/0088-portfolio-model-and-portfolio-backtest.md),
+  [ADR 0154](../decisions/0154-execution-parity-and-fee-replay.md)), deploys a portfolio as one bot
+  per sleeve (start, pause, resume, stop, breaker reset), and carries the manager loop (proposals
+  and the briefing). The execution worker supervises deployed portfolios each cycle and the entry
+  gate applies their caps and latched breakers
+  ([ADR 0091](../decisions/0091-portfolio-deployment-limits-and-manager-proposals.md)).
+- `/api/v1/desks` manages paper and explicitly acknowledged live agent desks with `desk_allocations`
+  risk reservations, wake journals, and discretionary book caps
+  ([ADR 0147](../decisions/0147-agent-desk.md),
+  [ADR 0148](../decisions/0148-live-agent-desks.md),
+  [ADR 0152](../decisions/0152-desk-integrity-and-discretionary-paper-bars.md)).
 - `POST /api/v1/deployments` starts a paper or live runtime for one `strategy_id` from a snapshot of its current definition; pause, resume,
   and stop are explicit subsequent calls. Create and closed-bar entries evaluate the risk-policy
   registry before persisting a new intent.
@@ -130,8 +148,8 @@ contracts below:
 - `GET` / `PUT` / `DELETE /api/v1/credentials/coinbase` is write-only Coinbase Advanced Trade
   presence ([ADR 0053](../decisions/0053-workstation-ia-write-only-coinbase-credentials.md)). GET
   never returns secrets. Setting credentials does not arm live trading.
-- `GET /api/v1/operator/*` is the versioned read-only agent/operator diagnostics contract; the matching
-  CLI is `thytrader-operator`. Research mutations for agents use `thytrader-research` with `--confirm`.
+- The `thytrader-operator` CLI reads versioned diagnostics under `/api/v1/operator/`, including
+  `GET /api/v1/operator/health`. Agents submit research through `thytrader-research`.
   In-app operator chat is `/api/v1/operator-chat` plus `/chat`
   ([ADR 0051](../decisions/0051-in-app-operator-chat.md)); it uses those same skill routes and is
   not Coinbase credential storage.
@@ -145,12 +163,16 @@ deduplicated `strategy_snapshots` rows; snapshots are never mutated. Bindings, r
 studies (plus the `research_study_strategies` link table), and research jobs reference
 `strategies.strategy_id` with `ON DELETE CASCADE`; `deployments.strategy_id` uses `ON DELETE SET
 NULL` and `deployments.strategy_name` is captured at start. Deleting a strategy is refused while any
-of its deployments runs or is paused; it removes research evidence and paper books in one
-transaction and keeps stopped live books (orders, fills, positions, trade reasons, snapshot) detached.
+of its deployments runs or is paused. Accepted deletion removes research evidence and portfolio
+sleeves in one transaction and keeps both stopped paper and stopped live books (orders, fills,
+positions, trade reasons, breaker latches, snapshot) detached
+([ADR 0111](../decisions/0111-durable-risk-accounting-scopes.md)).
 
 Paper and live share one execution worker and the same snapshotted strategy semantics. Live mode is the
-arming action and requires Coinbase credentials; demo mode can paper-trade only. Coinbase order JSON
-from Advanced Trade REST v3 is the live ledger. Phase 13 shipped 5m live, trailing stops, native
+arming action and requires Coinbase credentials, and standalone live CFM perp-style futures books
+require an additional live-futures acknowledgement, explicit per-contract fee, and USD capital bound
+through the CLI or HTTP ([ADR 0134](../decisions/0134-live-futures-order-path.md)). Demo mode can
+paper-trade only. Coinbase order JSON from Advanced Trade REST v3 is the live ledger. Phase 13 shipped 5m live, trailing stops, native
 brackets/OCO, and user-order WebSockets ([ADR 0036](../decisions/0036-phase-13-live-extras.md)).
 On-demand discretionary orders are shipped
 ([ADR 0039](../decisions/0039-on-demand-discretionary-trades.md)).
@@ -183,15 +205,27 @@ The continuously running workers together own:
 
 Core automation is not implemented with cron. Containers or a service manager supervise long-lived processes.
 
-The current `thytrader-worker` is a portfolio snapshot worker, not a strategy scheduler. The current
-market-data worker is independently supervised and owns historical market-data ingestion/publication
-plus the public Coinbase ticker-feed lifecycle and its durable feed-health evidence. Paper and live
-execution run in `thytrader-execution-worker`, which polls closed venue candles over REST, evaluates
-the active risk policy before new entries, and talks to a paper broker or the Coinbase REST v3 adapter. Pause continues synthetic stop/time-exit handling and
-fill matching but blocks new entries; stop cancels resting orders. The worker replays contiguous
-missed closed bars after downtime and pauses when the latest bar is missing or gapped. Sub-hour live
-pauses unless the authenticated user-order feed is connected. ATR trailing is durable on the
-position; live exits after fill are one Coinbase `trigger_bracket_gtc` OCO.
+The `thytrader-worker` process records scheduled portfolio snapshots and runs the read-only CFM
+futures account mirror ([ADR 0127](../decisions/0127-cfm-futures-account-mirror.md)). The
+market-data worker is independently supervised and owns historical market-data ingestion and
+publication, the public Coinbase ticker-feed lifecycle and feed-health evidence, and the five-minute
+CFM futures catalog and hourly perp funding poller
+([ADR 0126](../decisions/0126-futures-instrument-catalog-read-only.md)). Paper and live execution
+run in `thytrader-execution-worker`, which polls closed venue candles over REST, evaluates the active
+risk policy before new entries, talks to a paper broker or the Coinbase REST v3 spot and CFM
+futures adapters, and supervises deployed portfolios, futures safety obligations, fleet alerts, and
+agent desks ([ADR 0135](../decisions/0135-durable-futures-safety-obligations.md),
+[ADR 0151](../decisions/0151-futures-evidence-shared-by-execution-and-reports.md),
+[ADR 0153](../decisions/0153-worker-robustness-marks-leases-claims-runtime-state.md)). Pause
+continues protective exit handling and fill matching while blocking new entries, and stop cancels
+resting orders. The worker replays contiguous missed closed bars after downtime and pauses when the
+latest bar is missing or gapped. Decision-window data-gap pauses clear automatically once the window
+is whole again ([ADR 0146](../decisions/0146-data-gap-pauses-clear-themselves.md),
+[ADR 0149](../decisions/0149-disproved-reconcile-faults-and-local-paper-orders.md)), while user
+pauses and breaker latches stay manual. Sub-hour live books pause new entries when the authenticated
+user-order feed is down and clear that feed-only pause on recovery. ATR trailing is durable on the position. Live protection after fill
+rests one Coinbase `trigger_bracket_gtc` OCO when a target exists, or a `STOP_LIMIT` stop when
+`take_profit` is `{"kind": "none"}`.
 Every bar it processes for a strategy bot is journaled as one `thytrader-bar-decision-v1` row
 (`bar_decisions`): outcome, reason, rule values versus thresholds, risk verdict, and linked orders.
 Journaling is bounded in time, never blocks or changes trading, and is pruned by the worker
@@ -233,15 +267,19 @@ Packages under `src/thytrader/`:
 
 - `exchanges`: provider-neutral account, market-data, and broker interfaces (Coinbase adapter inside);
 - `market_data`, `market_data_worker`: normalized products, candles, ingestion, quality, retention;
-- `strategies`: schemas, indicators, conditions, signals, mutable strategy storage, and snapshots;
-- `backtest`, `research`, `research_worker`: the unified backtest model, studies, campaigns, jobs;
-- `execution`, `execution_worker`: order intents, lifecycle, idempotency, protection, reconciliation;
-- `risk`: composable pre-trade and runtime policies;
-- `portfolio`, `portfolios`: account balances/history; composed portfolios, sleeves, and manager;
-- `fleet_control`, `alerts`: fleet disarm/stop/flatten/rearm; durable safety alerts;
-- `operator`, `operator_chat`, `data_control`, `runtime_control`, `agent_orchestration`, `memory`:
-  agent lanes (read-only diagnostics, chat, data, runtime, playbook, memory);
-- `api`, `persistence`, `credentials`, `security`, `observability`: HTTP, storage, secrets, health.
+- `strategies`, `evaluation` hold schemas, indicators, conditions, deterministic signal traces,
+  mutable strategy storage, and snapshots.
+- `trading` holds broker-neutral deployment, order, fill, ledger, exposure, economics, and sizing models.
+- `backtest`, `research`, `research_worker` hold the unified backtest model, studies, campaigns, and jobs.
+- `execution`, `execution_worker`, `replay` hold order intents, lifecycle, idempotency, protection,
+  reconciliation, and offline execution evidence replay.
+- `risk` holds composable pre-trade and runtime policies.
+- `portfolio`, `portfolios`, `worker` hold account balances, history, CFM mirror, composed portfolios,
+  sleeves, shared-account replay, and manager.
+- `fleet_control`, `alerts` hold fleet disarm/stop/flatten/rearm and durable safety alerts.
+- `operator`, `operator_chat`, `data_control`, `runtime_control`, `agent_orchestration`, `memory`,
+  `agent_desk` hold the eight agent lanes and in-app operator chat.
+- `api`, `persistence`, `credentials`, `security`, `observability` hold HTTP, storage, secrets, and health.
 
 Dependencies should point toward stable domain abstractions. Coinbase-specific response objects must not leak throughout the system.
 
@@ -265,7 +303,8 @@ Docker Compose should provide:
 - an `.env.example` containing names and placeholders only;
 - a setup command that validates configuration before startup.
 
-Default services bind to loopback. Remote access is an explicit deployment profile, not an accidental side effect.
+Compose publishes ports on loopback. There is no supported public deployment profile.
+See the [network boundary](../user/safety.md#network-exposure).
 
 ## Evolution to Rust
 

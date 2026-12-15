@@ -34,21 +34,20 @@ The exported schema is the supported input contract; do not construct private Py
 
 ### Credential-free synthetic example
 
-This writes local fixture publications only. `./private-replays` is an illustrative directory;
-choose a private location **outside the checkout** for real evidence, since this name is not a
-promise of Git ignore coverage. Authorize the chosen root before publication.
+Run this from the repository root. The example writes only synthetic files to a new temporary
+directory. For real evidence use an approved private directory **outside the checkout**.
 
 ```bash
 umask 077
-mkdir -p ./private-replays
+work=$(mktemp -d)
 uv run thytrader-replay export \
   --input tests/replay/fixtures/no-signal.input.json \
-  --root ./private-replays/packages > ./private-replays/export.json
-MANIFEST=$(python -c 'import json; print(json.load(open("./private-replays/export.json"))["manifest"])')
+  --root "$work/packages" > "$work/export.json"
+MANIFEST=$(uv run python -c 'import json, sys; print(json.load(sys.stdin)["manifest"])' < "$work/export.json")
 uv run thytrader-replay inspect "$MANIFEST"
-uv run thytrader-replay run "$MANIFEST" --format json > ./private-replays/report.json
-REPLAY_EXIT=$?
-printf 'Replay exit: %s\n' "$REPLAY_EXIT"
+REPLAY_EXIT=0
+uv run thytrader-replay run "$MANIFEST" --format json > "$work/report.json" || REPLAY_EXIT=$?
+printf 'Replay exit %s. Report in %s/report.json\n' "$REPLAY_EXIT" "$work"
 ```
 
 The synthetic example can match execution and entry-signal evaluation while returning `3` for

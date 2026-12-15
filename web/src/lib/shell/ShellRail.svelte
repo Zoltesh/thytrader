@@ -4,6 +4,7 @@
 	 * and the collapsible System group. The layout owns whether System is open.
 	 */
 	import { resolve } from '$app/paths';
+	import mark from '$lib/assets/favicon.svg';
 	import {
 		PRIMARY_NAV,
 		SYSTEM_NAV,
@@ -35,7 +36,7 @@
 
 <aside class="rail">
 	<a class="brand" href={resolve('/')} aria-label="ThyTrader, go to Home">
-		<span class="mark" aria-hidden="true">T</span>
+		<img src={mark} width="26" height="26" alt="" />
 		<span class="brand-name">ThyTrader</span>
 	</a>
 	<nav class="rail-nav" aria-label="Primary navigation">
@@ -142,17 +143,6 @@
 		font-weight: 600;
 		letter-spacing: -0.01em;
 		text-decoration: none;
-	}
-	.mark {
-		display: grid;
-		place-items: center;
-		width: 26px;
-		height: 26px;
-		border-radius: 7px;
-		background: var(--accent);
-		color: var(--accent-ink);
-		font-size: 14px;
-		font-weight: 700;
 	}
 	.rail-nav {
 		display: flex;

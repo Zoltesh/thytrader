@@ -1,7 +1,10 @@
 # 0056: Multi-instrument strategy documents and intra-strategy pyramiding
 
-- Status: Accepted — superseded in part by [0126](0126-futures-instrument-catalog-read-only.md)
-  (futures on data and read-only surfaces only; every order rule here stands)
+- Status: Accepted — The spot rules stand. See
+  [0126](0126-futures-instrument-catalog-read-only.md) for futures data,
+  [0128](0128-futures-backtest-model.md) for simulation,
+  [0129](0129-paper-futures-books-and-shared-collateral-risk.md) for paper books
+  and [0134](0134-live-futures-order-path.md) for live execution.
 - Date: 2026-09-16
 - Relates to: [0005](0005-canonical-strategy-schema.md), [0009](0009-deterministic-bar-level-backtest-engine.md),
   [0019](0019-ops-contract-identity.md), [0031](0031-coinbase-first-platform-end-state.md),

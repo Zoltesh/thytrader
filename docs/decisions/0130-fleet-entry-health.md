@@ -1,6 +1,7 @@
 # 0130: Fleet entry health
 
-- Status: Accepted
+- Status: Accepted — live futures probe amended by
+  [0151](0151-futures-evidence-shared-by-execution-and-reports.md).
 - Date: 2026-10-10
 - Relates to: [0114](0114-readiness-preflight-and-venue-reconciliation.md),
   [0115](0115-durable-safety-alerts-and-supervision.md),

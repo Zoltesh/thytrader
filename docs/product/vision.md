@@ -1,41 +1,42 @@
-# Product Vision
+# Product vision
 
-ThyTrader is an open-source, local-first **Coinbase-first research and trading platform** that a
-user or an authorized agent controls on a device they own: portfolio visibility, on-demand trades
-with SL/TP, declarative strategies on every Coinbase candle clock, reproducible backtests and
-studies, composed portfolios, and paper or explicitly armed live Coinbase **spot** execution, with
-journals that record why each trade was made.
+ThyTrader gives a trader one place to answer three questions. Which rules produced a trade?
+Would it still make sense after costs? What authority does the running strategy have over funds?
 
-The **agent surface is the primary product** ([ADR 0030](../decisions/0030-agent-e2e-primary-surface.md)):
-an agent can drive the whole loop through confirmation-gated skills and versioned HTTP. The
-SvelteKit workstation stays a required, capable surface, and nothing requires an agent. Humans,
-agents, or both together are all supported operating models
-([ADR 0031](../decisions/0031-coinbase-first-platform-end-state.md)).
+The workstation runs on the operator’s machine. A person can use the browser, work from the
+command line or grant an agent a specific task. The [operator skills](../../skills/README.md)
+are the primary interface for agents. The browser remains a complete working environment for
+human research and everyday spot trading. Some advanced features, including live futures starts,
+require the CLI or HTTP API. See [ADR 0030](../decisions/0030-agent-e2e-primary-surface.md)
+and [ADR 0031](../decisions/0031-coinbase-first-platform-end-state.md).
 
-## Principles
+## What should stay true
 
-1. **Safety before fee optimization.** Prefer maker execution, never at the cost of emergency
-   risk reduction.
-2. **One strategy, every runtime.** Backtest, paper, and live consume the same automatically
-   snapshotted strategy rules and the same risk policy.
-3. **Explicit assumptions.** Backtests disclose fill, fee, spread, and slippage models. Missing
-   candles are never interpolated; unknown accounting is never reported as zero.
-4. **Local-first security.** Secrets stay server-side, services bind to loopback, and network
-   exposure is opt-in.
-5. **Modular monolith.** Clear domain boundaries, separate supervised processes, no premature
-   microservices.
-6. **Observable and auditable.** Health, decisions, orders, fills, and performance are readable
-   without raw storage or secrets.
-7. **Agent-operable first.** A capability is incomplete until an agent can discover and invoke it
-   from `skills/` alone.
-8. **Gated authority.** Mutations need `--confirm`; live also needs `--i-understand-live`. Agents
-   never receive unrestricted live control.
+1. **Preserve the evidence.** Save strategies as editable documents. Freeze their exact rules
+   when starting research or a deployment. Keep the history of stopped paper and live bots
+   when their strategy is deleted.
+2. **Show the assumptions.** Name the dataset, fees, fill rules and limits of each simulation.
+   Distinguish missing data from a verified interval with no trades. Keep unknown values visible.
+3. **Separate research from authority.** A backtest can explain a signal. It cannot place a
+   venue order. Paper and live books add risk checks that a [simulation](../architecture/backtest-simulation.md)
+   cannot fully reproduce. A paper result never arms live trading.
+4. **Make intervention possible.** Show the orders, fills, protection and last decision for a
+   running bot. Prefer maker orders for entries while allowing risk-reducing exits to take liquidity.
+5. **Respect the installation boundary.** Keep exchange credentials on the server and default
+   to loopback access. Document what an optional external model or notification service receives.
+6. **Give agents bounded tasks.** Keep diagnostics read-only. Make every mutation and exception
+   to confirmation discoverable in the relevant skill. Give discretionary
+   [agent desks](../../skills/thytrader-desk/SKILL.md) a mandate, a budget and explicit limits.
+   Live acknowledgement always remains separate.
 
-## Non-goals
+## Scope
 
-- Hosted multi-tenant SaaS or public internet exposure by default.
-- Derivatives, margin, or leverage.
-- Additional exchanges until the Coinbase spot path is fully trustworthy.
-- High-frequency trading claims or order-book queue simulation.
-- Mobile-first UX or a visual node-canvas strategy editor.
-- Weakening live-trading safety for agent or UI convenience.
+ThyTrader supports Coinbase Advanced Trade spot and standalone CFM futures strategies.
+A live futures book is limited to eligible perpetual-style contracts. It needs a separate
+capital allocation, policy approval and both [live acknowledgements](../user/safety.md#confirmation-and-live-arming).
+A live spot short uses inventory already held. Futures have their own margin and liquidation rules.
+
+Current scope excludes public multi-tenant hosting, other exchanges, high-frequency execution,
+exchange queue simulation, futures portfolio sleeves and live dated-contract expiry handling.
+[Architecture](../architecture/overview.md) describes the implementation. The [decision log](../decisions/README.md)
+records how that scope evolved.

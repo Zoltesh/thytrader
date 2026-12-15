@@ -22,7 +22,7 @@ These fields are omitted when unset and do not change old canonical policy finge
 and position. There is no combined USD/USDC capital or loss figure. The future live gate compares
 the declared reserve with (current + proposed USD initial margin) × haircut; USDT is unlinked.
 
-Ops contract `thytrader-ops-contract-v106` advertises `live_futures_risk_policy` under
+Ops contract `thytrader-ops-contract-v113` advertises `live_futures_risk_policy` under
 `futures_observations` and `live_futures_start` under `futures_order_paths` (the acknowledged
 standalone live futures start, ADR 0134 P2-7; see the runtime skill). Alembic `0076` adds independent
 `futures_derisk_pending` and `futures_flat_confirmation_after` to deployment/runtime and
@@ -75,7 +75,7 @@ all-clear. `FUTURES_FUNDING_DRIFT` has no producer without authoritative settlem
 fully managed interval evidence. `live.funding_drift_status` is explicitly `unknown`, reason
 `SETTLEMENT_PROVENANCE_UNAVAILABLE`; mirror deltas are not a settlement formula.
 
-`futures-books.payload.books[]` now includes persisted live states without enabling starts.
+`futures-books.payload.books[]` includes persisted paper and live states.
 `orderable` remains false. `live` is null for paper and an account-scoped object for live:
 `observed_at`, `evidence_status`, `venue_contracts` (signed), `match_state` / `match_reason`,
 `margin_ratio`, `available_margin_usd`, `buying_power_usd`, `initial_margin_usd`,
@@ -122,7 +122,7 @@ Readiness adds `live_books` duties and `collateral_group` reserve/headroom; find
 `FUTURES_LIVE_BOOKS`, `FUTURES_DERISK_PENDING`, `FUTURES_FLAT_CONFIRMATION_PENDING`,
 `FUTURES_MANAGED_POSITION_MISMATCH`, `FUTURES_MARGIN_LOW` and reserve shortage. Fleet checks
 add `live_futures` only to live CFM; every shared spot check remains unchanged.
-No schema revision or live-start capability changes; Alembic stays `0076`, order paths empty.
+The shipped ops contract is `thytrader-ops-contract-v113` and the schema revision is `0083`. `futures_order_paths` is `live_futures_start`. Alembic `0076` added the durable duty columns. Alembic `0083` stores the futures open-order listing used for product exclusivity.
 
 ## Portfolio value scope
 
@@ -262,7 +262,7 @@ Each `strategies[]` row is `strategy_id`, `name`, `revision`, `valid`, `current_
 (`null` when the saved definition is invalid), `product_id` / `timeframe` (`null` when the saved
 document lacks a usable value), and `updated_at`. There are no `drafts` or `publications` keys and
 no version numbers. Deployment rows (here and in `runtime`) carry `strategy_id` (`null` for a
-stopped live book whose strategy was deleted), the snapshot `strategy_fingerprint`,
+stopped paper or live book whose strategy was deleted), the snapshot `strategy_fingerprint`,
 `strategy_name` (captured at start), and `strategy_deleted`. The `strategies` payload
 uses the same `books[]` on each deployment row. `protection_status` is classified from verified
 attached-child coverage and venue-visible resting exits, not inferred parent geometry

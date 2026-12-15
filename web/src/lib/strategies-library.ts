@@ -86,7 +86,7 @@ export function deletionCountsText(counts: StrategyDeletionCounts): string[] {
 	const lines = parts
 		.filter(([count]) => count > 0)
 		.map(([count, one, many]) => `${count} ${count === 1 ? one : many}`);
-	if (lines.length === 0) lines.push('No backtests, studies, or bots');
+	if (lines.length === 0) lines.push('No additional removals listed');
 	if (counts.live_deployments_kept > 0) {
 		const n = counts.live_deployments_kept;
 		lines.push(`${n} stopped live bot${n === 1 ? '' : 's'} kept with full history`);

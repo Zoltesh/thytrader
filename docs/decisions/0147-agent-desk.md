@@ -1,6 +1,6 @@
 # 0147: Agent desk: scheduled LLM discretionary paper trading
 
-- Status: Accepted
+- Status: Accepted — [0148](0148-live-agent-desks.md) adds separately authorized live desks.
 - Date: 2026-10-20
 - Relates to: [0039](0039-on-demand-discretionary-trades.md) (discretionary books),
   [0091](0091-portfolio-deployment-limits-and-manager-proposals.md) (an LLM loop outside

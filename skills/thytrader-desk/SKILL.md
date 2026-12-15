@@ -198,18 +198,44 @@ requests by the same runner can skip; skips need the same runner fingerprint).
 
 ## The decision contract
 
-The answer must contain exactly one JSON object (a fenced `json` block or bare braces):
+Return exactly one JSON object per wake, either bare or in a `json` block. These are
+separate synthetic examples. Use current evidence and the desk’s actual book ID.
+
+**No trade**
 
 ```json
-{"action": "no_trade", "thesis": "why"}
-{"action": "open", "thesis": "why", "product_id": "BTC-USDC", "side": "long",
- "size_fraction": "0.1", "entry": "market", "stop_price": "...", "take_profit_price": "..."}
-{"action": "close", "thesis": "why", "deployment_id": "BOOK_ID"}
+{"action": "no_trade", "thesis": "The latest candle is missing."}
 ```
 
-`entry` is `market` or `limit` (`limit_price` required; the order is post-only). `side` is `long`
-or `short`; a spot short is a paper simulation (no borrow). Stops and targets go on the book's
-exits like any discretionary order.
+**Open a paper position**
+
+```json
+{
+  "action": "open",
+  "thesis": "The paper signal met the test conditions.",
+  "product_id": "BTC-USDC",
+  "side": "long",
+  "size_fraction": "0.1",
+  "entry": "limit",
+  "limit_price": "10000",
+  "stop_price": "9900",
+  "take_profit_price": "10200"
+}
+```
+
+**Close an existing book**
+
+```json
+{
+  "action": "close",
+  "thesis": "The exit condition was met.",
+  "deployment_id": "00000000-0000-4000-8000-000000000001"
+}
+```
+
+A paper desk may open a market or limit entry, long or short. A live desk accepts only long
+limit entries. Limit entries require `limit_price` and are post-only. The desk’s mode determines
+whether an order is real. The JSON itself does not select paper mode.
 
 Refusal codes: `DESK_DECISION_INVALID`, `DESK_NOT_ACTIVE`, `DESK_PRODUCT_NOT_IN_UNIVERSE`,
 `DESK_PRODUCT_OCCUPIED`, `DESK_MAX_POSITIONS`, `DESK_MAX_ENTRIES_TODAY`, `DESK_EQUITY_UNKNOWN`,

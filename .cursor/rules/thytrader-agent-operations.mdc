@@ -1,5 +1,5 @@
 ---
-description: Use shipped ThyTrader operator, data, research, runtime, portfolio, playbook, and memory skills instead of inventing trading workflows.
+description: Use shipped ThyTrader operator, data, research, runtime, portfolio, playbook, memory and desk skills instead of inventing trading workflows.
 alwaysApply: true
 ---
 
@@ -10,10 +10,11 @@ When diagnosing a running ThyTrader instance, mutating research artifacts, inges
 - `skills/thytrader-operator/SKILL.md` — read-only diagnostics
 - `skills/thytrader-data/SKILL.md` — watchlist, ingest, gap-fill with `--confirm`
 - `skills/thytrader-research/SKILL.md` — strategy create/save/import/clone/delete, backtests, composed studies with `--confirm`
-- `skills/thytrader-runtime/SKILL.md` — paper/live start/pause/resume/stop (single bots and `portfolio-*`), fleet controls, twin links, on-demand `place-order`, risk-policy publication, YAML `set-settings`, and write-only Coinbase credential show/set/clear with `--confirm` unless YOLO covers that tier (live start, live resume, and live place-order also `--i-understand-live`; `set-settings` and credential set/clear always `--confirm`; YOLO never covers credentials)
+- `skills/thytrader-runtime/SKILL.md` — control bots and portfolios, manage settings and credentials, publish risk policy and place authorized orders. Follow the skill’s confirmation rules. Live starts, live resumes and live orders require `--i-understand-live`. Live futures starts also require `--i-understand-live-futures` and `--confirm`.
 - `skills/thytrader-portfolio/SKILL.md` — portfolios, sleeves, portfolio backtests, journal, and the manager loop (briefing, proposals) with `--confirm` (no deployment or order authority)
 - `skills/thytrader-playbook/SKILL.md` — sequence existing CLIs; `--confirm` forwarded; never live
 - `skills/thytrader-memory/SKILL.md` — journals, sentiment/pattern hooks, monitor, notify with `--confirm` (YOLO never covers this lane)
+- `skills/thytrader-desk/SKILL.md` — manage bounded agent desks. Paper is the default. Changes always need `--confirm`. Live creation needs a risk-policy reservation and `--i-understand-live`. Live resume requires the acknowledgement again.
 
 Do not scrape logs, query PostgreSQL, print secrets, interpolate candles, or give operator/research/data skills trading authority.
 

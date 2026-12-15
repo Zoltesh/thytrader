@@ -72,7 +72,7 @@
 		workspace.loading = false;
 		legacyProblem =
 			owner.kind === 'deleted'
-				? `These rules belonged to ${owner.strategyName ?? 'a strategy'} (deleted strategy). Its live history is kept on the Portfolio page.`
+				? `These rules belonged to ${owner.strategyName ?? 'a strategy'} (deleted strategy). Portfolio keeps the history of stopped paper and live bots.`
 				: 'This link names strategy rules that no longer exist on this workstation.';
 	}
 

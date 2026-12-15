@@ -172,7 +172,7 @@ describe('deletionCountsText', () => {
 	});
 
 	it('says so when nothing but the strategy goes', () => {
-		expect(deletionCountsText(zeroCounts)).toEqual(['No backtests, studies, or bots']);
+		expect(deletionCountsText(zeroCounts)).toEqual(['No additional removals listed']);
 	});
 
 	it('names portfolio sleeves the deletion removes', () => {

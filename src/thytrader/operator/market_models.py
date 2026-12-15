@@ -73,7 +73,8 @@ ProductsKind = Literal["spot", "future", "all"]
 class FuturesProductSummary(_FrozenModel):
     """One Coinbase CFM futures contract from the read-only listing (ADR 0126).
 
-    ``orderable`` is always false: no lane can order, adopt or deploy a futures contract.
+    ``orderable`` is always false in the catalog. Eligible contracts can trade through
+    a separately authorized, standalone futures strategy (ADR 0134).
     ``base_increment`` and ``base_min_size`` are in contracts; ``contract_size`` is the
     ``underlying`` quantity per contract. ``underlying`` is the venue's
     ``contract_root_unit`` (``BIP`` is BTC), never the id prefix. ``expires_at`` is null for

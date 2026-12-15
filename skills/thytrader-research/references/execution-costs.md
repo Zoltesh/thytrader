@@ -29,7 +29,8 @@ separately to test sensitivity. These numbers are synthetic.
 ```
 
 Use decimal strings and amounts in the quote currency. Supply 1–64 positive, strictly
-increasing thresholds and non-increasing rates with maker at most taker. Omit history
+increasing thresholds and non-increasing rates bounded at `0.1` with maker at most taker. The
+first tier's maker and taker rates cannot exceed the base rates. Omit history
 for a cold start. Otherwise supply up to 4,096 positive volume buckets aged 1–2,591,999
 seconds at the evaluation start. These inputs become research records and can appear in
 exports. Use synthetic scenarios for material you intend to share.
@@ -37,7 +38,8 @@ exports. Use synthetic scenarios for material you intend to share.
 The base rates apply below the first threshold. At each close, remove volume at least
 30 days old. Select the highest threshold reached before fills on that close. Record
 actual filled entry, add and exit notionals. Every simultaneous decision sees the same
-tier. Resting makers retain the order-time rate. A replacement takes the new rate.
+tier. Resting entries and resting take-profits retain their placement-time maker rate through a tier
+change. A replacement entry takes the rate active at the replacement close.
 The terminal sale or cover uses the rate after the final close. A benchmark starts
 with the same history and earns its own turnover. The model assumes all simulated
 spot turnover qualifies and has no outside trades, balance benefits or venue update lag.
@@ -46,10 +48,13 @@ spot turnover qualifies and has no outside trades, balance benefits or venue upd
 candle can fill a resting maker. Penetration applies to entries and targets. An entry
 fills once at the smaller of the fraction of order size and the specified share of
 bar volume. This cap applies per order. No queue or shared liquidity is reconstructed.
-The volume cap and fee ladder apply only to spot.
+The volume cap and fee ladder apply only to spot and are rejected on futures runs. On futures
+runs, `entry_fill_fraction` floors to whole contracts and refuses fills below one contract as
+`entries_refused_at_fill`.
 
-Read `diagnostics.fee_tier_bars` as counts of evaluation closes, base first then tiers
-in ascending order. `no_trade_entries_waited` counts active entry waits on quiet bars.
+Read `diagnostics.fee_tier_bars` as counts of evaluation closes, base first then tiers in
+ascending order, excluding the terminal `evaluation_end` quote. `no_trade_entries_waited` counts
+active entry waits on quiet bars after any `entry_latency_bars` delay and is omitted when zero.
 Inspect net return, drawdown, fees and trade count as well. Each study window starts
 with its own copy of history. A portfolio can share qualification across sleeves using
 [account replay](../../thytrader-portfolio/references/account-replay.md).

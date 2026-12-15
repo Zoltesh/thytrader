@@ -32,7 +32,7 @@ alternative, not an automatic fallback.
 | GET | `/api/v1/operator/products` | `products` |
 | GET | `/api/v1/operator/futures-account` | `futures_account` |
 | GET | `/api/v1/operator/futures-account/history` | `futures_account_history` (`?since=ISO&until=ISO`; `since` required with an offset, `until` exclusive and later; 422 otherwise) |
-| GET | `/api/v1/operator/futures-books` | `futures_books` (paper futures books; one bot: `GET /api/v1/deployments/{id}/futures`) |
+| GET | `/api/v1/operator/futures-books` | `futures_books` (paper and live futures books; one bot: `GET /api/v1/deployments/{id}/futures`) |
 | GET | `/api/v1/operator/funding` | `funding` (`?product_id=BIP-20DEC30-CDE&hours=1..720`) |
 | GET | `/api/v1/operator/indicators` | `indicators` |
 | GET | `/api/v1/operator/strategies` | `strategies` |
@@ -55,7 +55,7 @@ alternative, not an automatic fallback.
 
 Query parameters:
 
-- `market-data`: optional `product_id` matching `^[A-Z0-9]{2,20}-(?:USD|USDC|USDT)$`, optional `timeframe` (`1h`, `5m`, `15m`, `30m`, `6h`, `1d`, `1m`, `2h`, or `4h`, default `1h`)
+- `market-data`: optional `product_id` matching spot `^[A-Z0-9]{2,20}-(?:USD|USDC|USDT)$` or a futures id `^[A-Z0-9]{2,6}-\d{2}[A-Z]{3}\d{2}-CDE$`, optional `timeframe` (`1h`, `5m`, `15m`, `30m`, `6h`, `1d`, `1m`, `2h`, or `4h`, default `1h`)
 - `performance`: optional `result_fingerprint` (`sha256:` + 64 lowercase hex) or `deployment_id` (UUID)
 - `runtime`: optional `deployment_id` (UUID)
 - `trade-reasons`: optional `intent_id` (UUID) and/or `deployment_id` (UUID)

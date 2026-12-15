@@ -1,15 +1,14 @@
 # 0071: USDC spot quote markets
 
-- Status: Accepted
+- Status: Accepted — [0076](0076-selectable-spot-quote-currencies.md) supersedes the USD/USDC-only restriction.
 - Date: 2026-09-17
 
 ## Context
 
-The 17 Sep portfolio-research ops run confirmed the operator's Coinbase cash/quote currency is
-USDC, not USD. ThyTrader rejected `BTC-USDC` and every other `*-USDC` product because product,
-strategy, research, risk, and runtime contracts hard-coded the `^[A-Z0-9]{2,20}-USD$` pattern and
-`quote_currency: USD` literals. Research and paper therefore ran USD-proxy products while live cash
-would settle in USDC.
+A Coinbase account can hold USDC for trading. ThyTrader rejected `BTC-USDC` and every other
+`*-USDC` product because product, strategy, research, risk and runtime contracts hard-coded
+the `^[A-Z0-9]{2,20}-USD$` pattern and `quote_currency: USD` literals. That forced research and
+paper trading onto USD proxies even when a live order would settle in USDC.
 
 Coinbase Advanced Trade lists both `BASE-USD` and `BASE-USDC` spot products. Portfolio valuation
 already treats USDC at par with USD for read-only totals; execution must now accept the operator's

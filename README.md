@@ -1,66 +1,19 @@
-<p align="center">
-  <img src="docs/assets/thytrader-banner.svg" alt="Neon candlesticks on your laptop, an agent co-pilot, a gold moon, and T-coins" width="100%">
-</p>
+![ThyTrader](docs/assets/thytrader.webp)
 
-<h1 align="center">ThyTrader</h1>
+**ThyTrader is a self-hosted trading workstation for Coinbase.** Backtest a strategy, run it
+on paper and inspect why it took a trade or passed. You can use the browser, the CLI or an
+authorized agent.
 
-<p align="center">
-  <img src="docs/assets/thy-equals-your.svg" alt="thy trader equals YOUR trader" width="640">
-</p>
+[Quickstart](#quickstart) · [Tour](docs/user/operate.md) · [Research](docs/user/research.md) · [Safety](docs/user/safety.md) · [Agents](skills/README.md)
 
-<p align="center">
-  <img src="docs/assets/divider-neon.svg" alt="" width="640">
-</p>
+![ThyTrader Home with a one-day portfolio chart and three paper strategies, using synthetic data](docs/assets/workstation.png)
 
-<p align="center"><strong>This is not just another trading UI.</strong></p>
+*The Home screen with a simulated Coinbase connection, sample balances and three paper bots.*
 
-<p align="center">
-  You research.<br>
-  You write <em>your</em> strategies.<br>
-  You automate trades <strong>on your own device</strong>.<br>
-  An agent can drive ThyTrader <strong>100%</strong> — or you never let go of the mouse.
-</p>
+## Quickstart
 
-<p align="center">
-  Thine stack. Thy keys. Thy agent.<br>
-  <sub>Coinbase Advanced Trade spot, local-first. Other exchanges later.</sub>
-</p>
-
-<table>
-  <tr>
-    <td align="center" width="25%">
-      <img src="docs/assets/icon-yours.svg" width="96" alt="Gold crown and mint key"><br>
-      <strong>YOUR trader</strong><br>
-      <sub><em>thy</em> is old English for <strong>your</strong>. That's the whole product.</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/icon-device.svg" width="96" alt="Laptop with neon candles and a T-coin"><br>
-      <strong>On your device</strong><br>
-      <sub>Loopback. Your metal. No rented dashboard in the cloud.</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/icon-agent.svg" width="96" alt="A magenta agent with a mint antenna"><br>
-      <strong>Agent = 100%</strong><br>
-      <sub>An authorized agent can run the entire loop. Humans still can too.</sub>
-    </td>
-    <td align="center" width="25%">
-      <img src="docs/assets/icon-automate.svg" width="96" alt="Candles and a gold play coin"><br>
-      <strong>Research → automate</strong><br>
-      <sub>You author it. You test it. Then it runs. Same exact rules, snapshotted.</sub>
-    </td>
-  </tr>
-</table>
-
-<p align="center">
-  Mutations stay gated (<code>--confirm</code>; live also <code>--i-understand-live</code>).<br>
-  Missing candles are never interpolated. Secrets never print.
-</p>
-
-<p align="center"><img src="docs/assets/icon-automate.svg" width="56" alt=""></p>
-
-## Fire it up (loopback only)
-
-Needs Docker Compose and [`uv`](https://docs.astral.sh/uv). Host ports bind to **127.0.0.1**.
+You need Git, [Docker with Compose v2](https://docs.docker.com/compose/), [uv](https://docs.astral.sh/uv/)
+and Make. A fresh install opens with demo balances. No Coinbase key or AI provider is required.
 
 ```bash
 git clone https://github.com/Zoltesh/thytrader.git
@@ -68,55 +21,59 @@ cd thytrader
 make run
 ```
 
-| Dashboard | API | Postgres |
-|---|---|---|
-| http://127.0.0.1:5175 | http://127.0.0.1:8200/health/ready | `127.0.0.1:5439` (loopback only) |
+Open **[ThyTrader on localhost](http://127.0.0.1:5175)**. In **Strategies**, pick a template
+and open **Build** to inspect its entry and exit rules. Without Coinbase credentials, paper bots
+use synthetic candles. For historical research, [prepare a verified dataset](docs/user/setup.md#market-data)
+before opening **Test**.
 
-The API port is `THYTRADER_API_PORT` (default `8200`). The `thytrader-*` CLIs resolve the base URL
-from settings (`--base-url`, then `THYTRADER_API_BASE_URL`, then `THYTRADER_API_HOST` /
-`THYTRADER_API_PORT`); for raw `curl`, use `"$THYTRADER_API_BASE_URL"`.
+Use `make status` to check the services and `make down` to stop them while keeping your data.
+The [setup guide](docs/user/setup.md) covers ports, credentials and running without Make.
 
-`make run` does **not** print secrets or connection URLs.
+## One strategy, three ways to run it
+
+Each run records its own copy of the rules. Editing a strategy leaves earlier results and
+running bots unchanged. Only an explicitly authorized live bot sends strategy orders to Coinbase.
+
+![Backtests use historical candles. Paper bots simulate orders. Live bots trade real funds.](docs/assets/strategy-runs.svg)
+
+## Would the strategy still work after fees?
+
+A backtest at a discounted fee rate assumes you already qualify. To test what it costs to reach
+and keep a tier, run the same rules and dates with a [rolling 30-day fee schedule](skills/thytrader-research/references/execution-costs.md).
+Qualifying spot fills build volume, old fills age out, and resting maker orders keep the rate
+they had when placed.
+
+- **Test the assumptions.** Compare net returns and drawdowns under wider spreads, slower
+  entries or partial fills. Reserve unseen dates for a [walk-forward study](docs/architecture/research-studies.md).
+- **Combine strategies.** [Replay a portfolio](skills/thytrader-portfolio/references/account-replay.md)
+  with shared volume, exposure limits and loss breakers. See which orders would have been refused.
+- **Investigate a trade.** Open **Why** to see which conditions matched on a candle, whether
+  the bot placed an order and what blocked a skipped entry.
+
+A candle can’t tell you where an order sat in the queue. [The simulator](docs/architecture/backtest-simulation.md)
+documents fill assumptions and the account checks that apply only to running bots.
+
+## Run it your way
+
+The browser and agent tools share a local API. These read-only commands check the running
+services and show the simulator’s assumptions. Run them from the repository root.
 
 ```bash
-make status   # service health
-make logs     # follow API, workers, and web
-make down     # tear down Compose (keeps database + market-data volumes; make stop is a synonym)
+uv run thytrader-operator health
+uv run thytrader-research backtest-model
 ```
 
-Deep setup, credentials (names only), native processes: **[docs/user/setup.md](docs/user/setup.md)**
+Before making changes from the CLI, [configure the installation token](docs/user/setup.md#using-the-clis-with-the-compose-stack).
+Open [`ops/`](ops/README.md) for agent workflows. The [eight skills](skills/README.md) separate
+diagnostics, research and trading permissions. You can also [replay captured evidence offline](skills/thytrader-runtime/references/live-execution-replay.md#credential-free-synthetic-example)
+without an account or a running stack.
 
-## Offline execution evidence
+**Live trading places real orders.** It requires separate authorization and a risk policy.
+The browser can start live spot strategies. Live futures support is limited to standalone
+Coinbase Financial Markets (CFM) perpetual-style contracts. Those starts require both live
+acknowledgements through the CLI or API. Read the [safety guide](docs/user/safety.md)
+before enabling trading.
 
-No running stack or Coinbase credentials are needed by `thytrader-replay`:
+---
 
-```bash
-uv run thytrader-replay --help
-umask 077
-mkdir -p ./private-replays
-uv run thytrader-replay export --input tests/replay/fixtures/no-signal.input.json --root ./private-replays/packages > ./private-replays/export.json
-MANIFEST=$(python -c 'import json; print(json.load(open("./private-replays/export.json"))["manifest"])')
-uv run thytrader-replay inspect "$MANIFEST"
-uv run thytrader-replay run "$MANIFEST" --format json
-```
-
-`MANIFEST` is extracted from export's returned path. This publishes synthetic
-local files only; choose an approved private root outside Git for real account evidence.
-See the [complete operator example](skills/thytrader-runtime/references/live-execution-replay.md)
-for path extraction, privacy, capture opt-in and exit codes. A matching synthetic run still returns
-`3` when original research evidence is missing. Signal agreement or external golden acceptance
-is not full historical/economic parity and never grants real-order authority.
-
-## User guide
-
-| | |
-|---|---|
-| <img src="docs/assets/icon-yours.svg" width="36" alt=""> **[Vision](docs/product/vision.md)** | What it is, why it's yours, what it won't do |
-| <img src="docs/assets/icon-device.svg" width="36" alt=""> **[Setup](docs/user/setup.md)** | Clone-and-run, loopback, Compose, `.env` names |
-| <img src="docs/assets/thytrader-mark.svg" width="36" alt=""> **[Safety](docs/user/safety.md)** | Secrets, live arming, risk policy, fleet controls |
-| <img src="docs/assets/icon-automate.svg" width="36" alt=""> **[Operate](docs/user/operate.md)** · **[Research](docs/user/research.md)** | The browser workstation, paper vs live, studies |
-| <img src="docs/assets/icon-agent.svg" width="36" alt=""> **[Agent skills](skills/README.md)** | Every CLI and HTTP lane an agent (or you) can drive; open [`ops/`](ops/README.md) to operate |
-
-Contributors: [`AGENTS.md`](AGENTS.md) and the [decision log](docs/decisions/README.md).
-
-<p align="center"><sub>Art in <a href="docs/assets/">docs/assets/</a> is original ThyTrader work — no venue marks, no scraped logos.</sub></p>
+[Product vision](docs/product/vision.md) · [Architecture](docs/architecture/overview.md) · [Decision log](docs/decisions/README.md) · [Contributor guide](AGENTS.md)

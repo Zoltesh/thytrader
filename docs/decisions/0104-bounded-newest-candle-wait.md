@@ -1,6 +1,6 @@
 # 0104: Bounded wait for a settling newest decision candle
 
-- Status: Accepted
+- Status: Accepted — deadline pause amended by [0146](0146-data-gap-pauses-clear-themselves.md).
 - Date: 2026-10-03
 - Amends: [0095](0095-sparse-markets-no-trade-bars-listing-floors.md) (newest-bar pause)
 - Relates to: [0033](0033-phase-10-risk-policy-registry.md), [0087](0087-per-bar-decision-timeline.md)

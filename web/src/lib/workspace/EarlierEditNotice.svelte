@@ -148,9 +148,9 @@
 			>
 		{:else if liveFutures && active}
 			<p class="note" data-testid="update-live-futures-cli">
-				Update a live futures bot from the CLI: <code>thytrader-runtime stop</code>, then
-				<code>start --mode live</code> with its fee, capital and
-				<code>--i-understand-live-futures</code>.
+				Update a live futures bot from the CLI. Run <code>thytrader-runtime stop</code>, then
+				<code>start --mode live</code> with its fee, capital, <code>--i-understand-live</code>,
+				<code>--i-understand-live-futures</code> and <code>--confirm</code>.
 			</p>
 		{:else if !active && deployment.strategy_id !== null}
 			<a class="btn" href={resolve(workspaceHref(deployment.strategy_id, 'run'))}

@@ -87,8 +87,10 @@ simulator runs this fixed sequence:
    stop, target and the net hurdle. The replacement cannot exceed the unfilled remainder.
    An add uses the parent's stop and target. An inadmissible replacement expires.
 2. **Stop (always first).** If the bar's executable extreme trades through the working stop, the
-   position exits as a taker at `min(open, stop)` (`max` for shorts: a gap fills at the worse
-   open), with the taker fee and `fixed_slippage_bps`. This is checked **before** the take-profit
+   position exits as a taker with the taker fee and `fixed_slippage_bps`. A non-gap stop fills at
+   the executable stop price plus adverse slippage. A gapped stop fills at the stressed open
+   (`bid(open) <= stop` for longs, `ask(open) >= stop` for shorts) plus adverse slippage. This is
+   checked **before** the take-profit
    on every bar: a candle that touches both cannot say which traded first, so the conservative
    exit is assumed. Paper applies the same rule; live is decided by Coinbase. Results disclose
    it as `stop_before_tp_same_bar`. On the **fill bar** the stop is the only eligible exit: the
@@ -107,7 +109,8 @@ simulator runs this fixed sequence:
    disclose `signal_exit_at_close`: live can only sell right after that close, which on a 24/7
    venue is the next bar's open.
 6. **Time exit.** A position held `exits.time_exit.max_bars_held` completed bars sells at this
-   bar's close as a taker (taker fee, slippage). When the signal exit is due on the same close it
+   bar's close as a taker (taker fee, slippage, half the spread stress). When the signal exit is
+   due on the same close it
    names the exit (same price). A bar that trades through the stop exits as a stop even when the
    time exit is also due. Paper resolves every same-bar tie in this order too (ops contract
    `same_bar_exit_precedence`; parity-tested per combination,
@@ -120,7 +123,7 @@ simulator runs this fixed sequence:
 
 After the last evaluation bar, the bar starting at `evaluation.ends_at` is used **only** to
 liquidate open inventory at its **open** as a taker (reason `evaluation_end`, taker fee,
-slippage). Any unfilled resting entry is dropped. No entry, take-profit, stop, or trailing logic
+slippage, half the spread stress). Any unfilled resting entry is dropped. No entry, take-profit, stop, or trailing logic
 runs on that bar, and its high, low, close, and volume cannot affect the result. The required
 bar is never passed to indicator or condition evaluation, so no future value influences a prior
 signal or fill. Publication rejects a run whose evaluation end cannot represent that one extra
@@ -146,7 +149,8 @@ margin, or funding model (`spot_short_synthetic`).
 Pyramiding adds (when `entry.pyramiding` is enabled and `max_open_positions` allows) size against
 the existing stop, rest as maker limits, and volume-weight into the open position without moving
 its stop or target. A resting target prevents an add, as it does in paper. Closing the
-position cancels its pending add. Working entries reserve their remaining limit notional.
+position cancels its pending add and counts it under `entries_expired`. Working entries reserve
+their remaining limit notional.
 All products share `max_strategy_exposure_fraction` of spot capital at cost (cash plus long
 inventory cost less short proceeds). The simulation rechecks the remaining room at fill.
 
@@ -160,7 +164,7 @@ closed if their candles or traces cannot be verified.
 |---|---|---|---|
 | Resting entry / pyramiding add | maker | none | none |
 | Resting take-profit | maker | none | none |
-| Stop exit | taker | `fixed_slippage_bps` | yes |
+| Stop exit | taker | `fixed_slippage_bps` | trigger and gaps (non-gap fills at stop plus slippage) |
 | Time exit (close) | taker | `fixed_slippage_bps` | yes |
 | Signal exit (close) | taker | `fixed_slippage_bps` | yes |
 | Evaluation-end liquidation (open) | taker | `fixed_slippage_bps` | yes |
@@ -180,8 +184,10 @@ For a raw reference price `p` and total fraction `s = spread_bps / 10,000`, the 
 
 - taker sells (long exits) fill at the bid and taker buys (short covers) at the ask, then pay
   fixed slippage from that side;
-- long stops trigger when the stressed bid of the bar low reaches the stop (short stops: the
-  stressed ask of the high), and a gapped stop fills at the worse of the stressed open and stop;
+- long stops trigger when the stressed bid of the bar low reaches the stop, and short stops
+  trigger when the stressed ask of the bar high reaches the stop. A non-gap stop fills at the
+  executable stop price plus adverse slippage, and a gapped stop fills at the stressed open plus
+  adverse slippage.
 - open longs mark at the stressed bid close, open shorts at the stressed ask close;
 - resting maker entries and take-profits still fill at their posted limit.
 
@@ -194,11 +200,15 @@ those fields appear and results are byte-identical to runs that omit the field.
 Every simulation also returns a `thytrader-backtest-diagnostics-v1` entry funnel, stored in
 `published_backtest_results.diagnostics_json` **beside** the canonical result (not in its bytes or
 fingerprint): `signals_matched`, `entries_rested`, `entries_filled`, `entries_expired`,
-`entries_repriced`, `entries_refused_at_fill` (shared cash no longer covered a fill),
-`entries_unfilled_at_end`, `entries_size_capped` (a notional cap clamped the size; caps never skip),
-`warmup_bars` (evaluation bars whose rule was undefined), `skipped[{reason, count}]` with the
-gates `pending_entry`, `cooldown`, `max_positions`, `in_position`, `expiry_window` (futures) and
-every geometry/sizing reason (futures add `below_one_contract`),
+`entries_repriced`, `entries_refused_at_fill` (shared cash or remaining spot exposure room could
+not fund a fill, a pyramid add's parent closed, or a futures partial fill floored below one
+contract), `entries_unfilled_at_end`, `entries_size_capped` (a notional cap clamped the size),
+`warmup_bars` (evaluation bars whose rule was undefined), optional `no_trade_entries_waited`
+(active entry waits on zero-volume bars after latency, omitted when zero), optional
+`fee_tier_bars` (evaluation close counts per tier under `volume_fee_schedule`),
+`skipped[{reason, count}]` with the gates `pending_entry`, `cooldown`, `max_positions`,
+`in_position`, `expiry_window` (futures) and every geometry/sizing/economic reason (including
+`net_target_below_minimum`, with futures adding `below_one_contract`),
 and `exit_reasons[{reason, count}]` (closed trades per exit reason, summing to the trade count;
 `null` on diagnostics recorded before [ADR 0093](../decisions/0093-signal-based-exits.md)).
 The model rejects an incoherent funnel: `signals_matched = entries_rested + Σ skipped` and
@@ -223,8 +233,10 @@ default or `execution_stress` with explicit stress assumptions, and
 `signal_exit_at_close` for strategies that declare `exits.signal_exit`, and
 `synthetic_no_trade_bars` when the evaluation window holds flat zero-volume bars for intervals
 without trades, and the `futures_*` limits of a futures run (see below) ([ADR 0095](../decisions/0095-sparse-markets-no-trade-bars-listing-floors.md)). They keep the previous close for timing and valuation.
-Volume indicators read them as undefined. Entries, adds and targets wait for actual volume.
-`diagnostics.no_trade_entries_waited` counts eligible entry waits when nonzero.
+Volume indicators read them as undefined. Timers, non-volume indicators, valuation, and
+marketable exits advance normally, while resting entries, adds, and targets wait for actual traded
+volume. `diagnostics.no_trade_entries_waited` counts active entry waits after any
+`entry_latency_bars` delay and is omitted when zero.
 Annualization and Sharpe-like statistics live on the derived
 `thytrader-performance-metrics-v1` report ([ADR 0077](../decisions/0077-derived-performance-metrics.md)),
 and fee-aware buy-and-hold is a separate `thytrader-buy-and-hold-v1` report.
@@ -243,10 +255,12 @@ Cancel any remainder. Different orders can still draw from the same observed can
 `volume_fee_schedule` applies to spot. Tier zero is the supplied maker/taker pair. At each
 bar close, remove fills aged at least 30 days and select the highest inclusive threshold
 reached by prior quote turnover. Freeze that rate for every product on the close, then
-credit actual entry and exit notionals. Resting makers retain their placement fee through
-a change in tier. The final liquidation has a fresh quote after the last close. A passive
-benchmark credits its own purchase. A study restarts the supplied history at each window.
-`diagnostics.fee_tier_bars` counts closes at each rate, starting with tier zero.
+credit actual entry and exit notionals. Resting entries and resting take-profits retain their placement-time maker rate through a
+change in tier, and a replacement entry takes the rate active at the replacement close. The final
+liquidation takes a fresh quote after the last evaluation close. A passive benchmark starts with
+its own copy of the supplied history and credits its own purchase. A study restarts the supplied
+history at each window. `diagnostics.fee_tier_bars` counts evaluation closes at each tier, starting
+with tier zero, excluding the terminal liquidation quote.
 
 A portfolio can also request `shared_account`. This runs the same kernel a second time,
 sharing limits and turnover on a common clock. The `account_replay` result is separate from
@@ -294,9 +308,12 @@ and feed indicators only, never sizing, margin, funding or liquidation.
   `futures_funding_rates`; an unsettled or absent hour rejects with `FUNDING_HISTORY_MISSING`.
   The execution fingerprint covers the binding. The evaluation service reloads the same settled
   rows and the kernel re-verifies them against the bound fingerprint.
-- **Refusals.** A window ending after a dated contract's expiry fails
-  `FUTURES_WINDOW_PAST_EXPIRY`; a dated strategy without `flatten_before_expiry_hours` fails
-  `FUTURES_EXPIRY_UNSET`.
+- **Refusals and spot-only options.** A window ending after a dated contract's expiry fails
+  `FUTURES_WINDOW_PAST_EXPIRY`, and a dated strategy without `flatten_before_expiry_hours` fails
+  `FUTURES_EXPIRY_UNSET`. `volume_fee_schedule` and `execution_stress.max_entry_volume_fraction`
+  apply to spot runs only and are rejected on futures runs. Under `execution_stress.entry_fill_fraction`,
+  futures fills floor to whole contracts and refuse fills below one contract as
+  `entries_refused_at_fill`.
 - **Limits.** Every futures result lists `futures_constant_margin`,
   `futures_conservative_liquidation` and `futures_shared_usdc_collateral`; a declared constant
   rate adds `futures_constant_funding`, and perps on bars longer than one hour add
@@ -321,19 +338,23 @@ research-run verifier and `DatasetStore`; there is no row-only source fallback. 
 - `GET /api/v1/backtests/{result_fingerprint}` returns one reverified result (`detail=full`) or a
   bounded projection (`detail=summary`), plus the source run's `costs` (including `spread_bps`)
   and derived `metrics` as siblings outside canonical bytes.
-- `GET /api/v1/backtests/{result_fingerprint}/benchmark` returns `thytrader-buy-and-hold-v1`:
-  buy at the first evaluation open and sell at the `evaluation.ends_at` open, both as unified
+- `GET /api/v1/backtests/{result_fingerprint}/benchmark` returns `thytrader-buy-and-hold-v1`.
+  It buys at the first evaluation open and sells at the `evaluation.ends_at` open, both as unified
   taker legs (taker fee, fixed slippage, half the spread stress), marking at the stressed bid
-  close, with a canonical `benchmark_fingerprint` and `engine`.
+  close, with a canonical `benchmark_fingerprint` and `engine`. Under `volume_fee_schedule` it
+  runs its own rolling fee copy from the supplied history, credits its purchase, and requotes the
+  closing taker rate at `evaluation.ends_at`. For futures runs it models an unlevered long at the
+  rate fees without `fee_per_contract` or funding.
 - `GET /api/v1/backtests/{result_fingerprint}/metrics` returns derived
   `thytrader-performance-metrics-v1` ratios.
 - `GET /api/v1/research/backtest-model` describes this model's assumptions for agents (it
   replaced the removed `engine-support` matrix).
-- `POST /api/v1/backtests` takes `strategy_id`, a verified `dataset_fingerprint`, optional
+- `POST /api/v1/backtests` takes `strategy_id`, optional `dataset_fingerprint`,
   `htf_dataset_fingerprint`, `indicator_dataset_fingerprints`, `additional_instrument_datasets`,
-  an evaluation period (or both dates omitted — the server fills the common covered window of
-  every bound clock), `initial_quote_balance`, maker/taker fee rates, `fixed_slippage_bps`, and
-  optional `spread_bps`. `?async=true` queues a research job (HTTP 202). Explicit dates the
+  `reference_dataset_fingerprints`, an evaluation period (or both dates omitted so the server fills
+  the common covered window of every bound clock), `initial_quote_balance`, maker/taker fee rates,
+  `fixed_slippage_bps`, optional `spread_bps`, optional `execution_stress`, optional spot-only
+  `volume_fee_schedule`, and `futures` (required for futures strategies, refused for spot). `?async=true` queues a research job (HTTP 202). Explicit dates the
   datasets cannot cover are `422 backtest_window_rejected`; `engine_contract_version` is a 422
   caller error. The UI may prefill fee rates from `GET /api/v1/fees` suggestions (labeled as
   suggestions); they become published cost assumptions, not observed fills.

@@ -1,5 +1,24 @@
 # Research campaigns and economic checks
 
+## Start with one comparison
+
+1. In [Strategies → Test](operate.md#test), choose a saved strategy, a verified dataset
+   and explicit evaluation dates. Run a baseline with a documented starting balance and fees.
+2. Keep the same rule snapshot, dates and capital. Change one assumption, such as the taker
+   rate. Compare net return, drawdown, costs and trade count. Inspect skipped entries too.
+   Higher fees can change which trades pass the entry guard.
+3. Use the [cost reference](../../skills/thytrader-research/references/execution-costs.md) for
+   CLI or HTTP tests with rolling spot volume or limited fills. The browser’s fixed rates
+   alone cannot model the path to a new tier. Futures instead use per-contract fees.
+4. Reserve fresh data for validation. A parameter sweep ranks candidates on the data you
+   gave it. A [walk-forward study](../architecture/research-studies.md) separates selection
+   from evaluation. A prospective campaign freezes the rules before later data arrives.
+
+For reproducibility, keep the strategy, dataset and result fingerprints alongside the cost
+inputs. If a result predates the [execution corrections](../decisions/0154-execution-parity-and-fee-replay.md),
+resubmit the run before comparing it with new results. Earlier publications keep their original
+semantics.
+
 ## Frozen campaigns, prospective validation, and economic preflight (ADR 0109)
 
 Use the research HTTP lane for these commands; `--local` is not supported. Creation
@@ -50,8 +69,9 @@ The CLI sends the credential automatically; calculation does not require `--conf
 An optional strategy field `entry.economic_guard: {minimum_net_target_return_fraction:
 "0.002"}` uses the same net maker-target calculation in backtest, paper and live.
 Absent means existing behavior and fingerprints remain unchanged. An enabled guard
-requires a target and sufficient net return after both maker fees; it records
-`NET_TARGET_BELOW_MINIMUM` without creating an order when refused. Live also requires
+requires a target and sufficient net return after both maker fees (plus both fixed per-contract
+fees on futures). Refused entries record `net_target_below_minimum` in backtest diagnostics and
+`NET_TARGET_BELOW_MINIMUM` in the runtime decision journal without creating an order. Live also requires
 a current fee profile (`ECONOMICS_FEE_UNAVAILABLE` otherwise). Paper uses its declared
 fee schedule. The guard does not bypass risk, venue sizing, or stop checks.
 Replacement entries recheck the guard. Live repricing carries the observed fee tier;
@@ -101,11 +121,12 @@ The separate fee-aware benchmark includes trading costs.
 Sharpe, Sortino, annualized volatility, CAGR and Calmar are unavailable if equity reaches
 zero or becomes negative at any point in the simulation.
 
-A result with a rolling fee schedule labels base rates. Look at actual modeled fees on
-individual fills, including any fixed futures charge. The execution assumptions are available
-under **How backtests simulate**. Confirmed no-trade bars advance time without filling resting
-limits. Rerun older results involving such bars, repricing, multiple products, pyramid adds or
-fixed contract charges before comparing strategies. [Cost examples](../../skills/thytrader-research/references/execution-costs.md)
+A spot result with a rolling fee schedule labels base rates in the cost header. Look at actual
+modeled fees on individual fills. Futures runs reject `volume_fee_schedule` and record both rate
+fees and `fee_per_contract` on each fill. The execution assumptions are available under **How
+backtests simulate**. Confirmed no-trade bars advance timers and marketable exits while blocking
+fills on resting entries, adds, and take-profits. Rerun older results involving such bars,
+repricing, multiple products, pyramid adds, or fixed contract charges before comparing strategies. [Cost examples](../../skills/thytrader-research/references/execution-costs.md)
 cover the optional JSON inputs.
 
 ## Closed-trade fee attribution
@@ -122,8 +143,10 @@ in the strategy's quote currency:
 - `accounting_residual`: net minus (before-fees PnL minus both fee totals).
 - `summary_net_pnl_delta`: canonical summary net PnL minus closed-trade net PnL.
 
-The simulator's Decimal64 arithmetic can leave tiny rounding differences; the last
-two fields disclose them rather than attributing them to fees. Summary `gross_profit`
+The simulator's Decimal64 arithmetic can leave small rounding differences, and perpetual futures
+runs include `total_funding` in closed-trade `net_pnl` while `fill_price_pnl_before_fees`,
+`entry_fees`, and `exit_fees` exclude funding. The last two fields disclose those differences
+separately from fees. Summary `gross_profit`
 and `gross_loss` group winning/losing **net** trade PnL and are not before-fee totals.
 
 `uv run thytrader-research show-result --result-fingerprint sha256:…` and

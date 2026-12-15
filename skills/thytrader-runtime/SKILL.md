@@ -14,7 +14,8 @@ description: >-
   or sell held coins, set the risk policy, or manage Coinbase API secrets. Requires
   --confirm on every mutation unless YOLO covers that tier. Live start, live resume,
   live place-order, and sell-holdings also require --i-understand-live (sent as HTTP
-  i_understand_live=true).
+  i_understand_live=true). A live futures start also requires --i-understand-live-futures
+  and --confirm. YOLO never covers live futures starts or adoption.
   YOLO live may skip --confirm on start/pause/resume/stop
   only. Credential set/clear always need --confirm; YOLO never covers them.
   Publishing a risk policy or setting credentials does not arm live trading.
@@ -1091,12 +1092,15 @@ Underlying HTTP:
 - `GET /api/v1/deployments/{id}?detail=summary|full` (default `summary`; summary sets
   `ledger_omission` and omits historical orders/fills)
 - `GET /api/v1/fleet-control` and `GET /api/v1/fleet-control/preview?action=&mode=`
-- `POST /api/v1/fleet-control/{disarm|stop|flatten|rearm}` (`confirm: true`; live rearm and
-  live-capable flatten also `i_understand_live: true`; disarm/rearm also require
-  `expected_inhibition` preview revisions for every scoped mode)
+- `POST /api/v1/fleet-control/disarm`, `POST /api/v1/fleet-control/stop`,
+  `POST /api/v1/fleet-control/flatten` and `POST /api/v1/fleet-control/rearm` require
+  `confirm: true`. Live rearm and live-capable flatten also need `i_understand_live: true`.
+  Disarm and rearm require `expected_inhibition` preview revisions for every scoped mode.
 - `GET /api/v1/deployments/{id}/fills?limit=&cursor=` and `/orders?limit=&cursor=`
-- `POST /api/v1/deployments` (mode `live` requires `"i_understand_live": true`, else 428; optional
-  `adopt_holdings` (a quantity or `"all"`, live only) starts the bot holding adopted coins)
+- `POST /api/v1/deployments` requires `"i_understand_live": true` for live mode. A live
+  futures start additionally requires `"i_understand_live_futures": true`. A missing
+  acknowledgement returns 428. Optional `adopt_holdings` (a quantity or `"all"`) starts
+  a live spot bot with existing coins.
 - `POST /api/v1/deployments/{id}/pause`
 - `POST /api/v1/deployments/{id}/resume` (live books require body `{"i_understand_live": true}`, else 428)
 - `POST /api/v1/deployments/{id}/stop` (optional `?flatten=true`; default is managed shutdown)

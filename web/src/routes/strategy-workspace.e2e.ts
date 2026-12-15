@@ -119,7 +119,7 @@ test('a fingerprint link whose strategy was deleted says so', async ({ page }) =
 	await page.goto(`/strategies/${encodeURIComponent(orphan)}`);
 	const note = page.getByTestId('workspace-legacy-link');
 	await expect(note).toContainText('Old breakout (deleted strategy)');
-	await expect(note).toContainText('live history is kept');
+	await expect(note).toContainText('history of stopped paper and live bots');
 });
 
 test('Clone copies the strategy into a new workspace', async ({ page }) => {

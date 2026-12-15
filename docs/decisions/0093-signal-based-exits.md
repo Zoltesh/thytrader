@@ -27,13 +27,15 @@ and capital sat about 90% idle.
 ### 1. Schema: optional `exits.signal_exit`
 
 ```json
-"exits": {
-  "initial_stop": {"kind": "atr_multiple", "atr_indicator": "atr", "multiple": "3"},
-  "take_profit": {"kind": "none"},
-  "trailing_stop": {"enabled": true, "kind": "atr_multiple", "atr_indicator": "atr", "multiple": "5"},
-  "time_exit": {"max_bars_held": 1000},
-  "signal_exit": {"when": {"all": [{"left": {"indicator": "fast"},
-    "operator": "crosses_below", "right": {"indicator": "slow"}}]}}
+{
+  "exits": {
+    "initial_stop": {"kind": "atr_multiple", "atr_indicator": "atr", "multiple": "3"},
+    "take_profit": {"kind": "none"},
+    "trailing_stop": {"enabled": true, "kind": "atr_multiple", "atr_indicator": "atr", "multiple": "5"},
+    "time_exit": {"max_bars_held": 1000},
+    "signal_exit": {"when": {"all": [{"left": {"indicator": "fast"},
+      "operator": "crosses_below", "right": {"indicator": "slow"}}]}}
+  }
 }
 ```
 

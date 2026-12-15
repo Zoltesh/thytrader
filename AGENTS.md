@@ -2,10 +2,10 @@
 
 ## Mission
 
-Build ThyTrader as a trustworthy, open-source, local-first **Coinbase-first research and trading
-platform**: portfolio visibility, on-demand and strategy-driven execution, declarative strategy
-design, reproducible backtesting, paper execution, and explicitly armed live Coinbase spot trading.
-Other exchanges come later.
+Build ThyTrader as a local research and trading workstation for Coinbase, intended for open-source
+release. Support portfolio visibility, declarative strategies, reproducible backtests, paper
+execution and explicitly authorized live trading. Keep the distinction between spot orders and
+standalone Coinbase Financial Markets (CFM) futures strategies visible to every operator.
 
 The **primary product surface is agent-driven end-to-end operation** (confirmation-gated skills and
 versioned HTTP APIs). A modern professional UI still matters and must stay capable. See
@@ -28,7 +28,8 @@ Documentation map:
 - Backend: FastAPI and Python managed with `uv`.
 - Frontend: SvelteKit/Svelte 5 with strict TypeScript.
 - Runtime: modular monolith with separate API and continuously running worker processes.
-- Initial exchange: Coinbase Advanced Trade REST v3 and WebSockets, spot only. Other exchanges later.
+- Coinbase Advanced Trade REST v3 and WebSockets support spot trading. Standalone CFM
+  perpetual-style futures have a separate live order path (ADR 0134). Other venues are deferred.
 - Agent surface: primary product (HTTP-first skills/CLIs); SvelteKit UI remains required.
 - Storage: PostgreSQL for operational state; Parquet with Polars/DuckDB for analytics.
 - Deployment: Docker Compose for supported installs; native processes for development.
@@ -279,9 +280,9 @@ Python code must be strongly and explicitly typed. Types are part of ThyTrader's
 - The operator-chat LLM key lives in the API process only; it is not a Coinbase credential and is
   never echoed or logged.
 - `.env.example` contains names/placeholders only; `.env` must remain ignored.
-- ThyTrader is open source. Docs, ADRs, skills, code comments, tests and commit/PR text never
-  contain a specific operator's account data: names, balances, PnL, real deployment/order ids,
-  their policy values or fleet composition. State venue behavior generically and use synthetic
+- Write for public release. Docs, ADRs, skills, code comments, tests and commit/PR text must
+  never contain a specific operator's account data. Exclude names, balances, PnL, real deployment
+  and order IDs, policy values and fleet composition. State venue behavior generically and use synthetic
   fixtures with round, clearly illustrative numbers. `tests/test_no_operator_data.py` fails on
   tokens from past leaks.
 - Bind to loopback by default. Do not weaken startup safety to make remote access convenient.

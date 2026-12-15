@@ -72,8 +72,8 @@ Prefer the CLI. HTTP is the same contract on loopback.
 | Products | `uv run thytrader-operator products [--kind spot\|future\|all]` | `GET /api/v1/operator/products[?kind=future\|all]` (default `spot` is the enabled spot catalog, unchanged; `future` lists the read-only Coinbase CFM futures contracts instead, `all` lists both; futures rows are `orderable: false`; [ADR 0126](../../docs/decisions/0126-futures-instrument-catalog-read-only.md)) |
 | Futures account (read-only) | `uv run thytrader-operator futures-account` | `GET /api/v1/operator/futures-account` (latest CFM mirror snapshot the worker records every 60 s with GET-only reads: `enablement`, `read_failures`, USD balance summary, positions in contracts, margin window and setting, the same cycle's spot USDC/USD `spot_collateral`; the cycle also stores the futures open-order listing (product and client order id only) that API and operator reports prove product exclusivity from, and a failed listing shows as `futures_open_orders:<reason>` in `read_failures`; `orderable: false`; never summed with spot USDC; [ADR 0127](../../docs/decisions/0127-cfm-futures-account-mirror.md)) |
 | Futures account history (read-only) | `uv run thytrader-operator futures-account --history --since 2026-10-12T19:00:00Z [--until 2026-10-12T22:00:00Z]` | `GET /api/v1/operator/futures-account/history?since=…[&until=…]` (`futures_account_history`: every mirror snapshot in `[since, until)`, oldest first, at most 2880 rows; `gaps`, `margin_window_changes`; for supervising a manual futures trade; [ADR 0127 §10](../../docs/decisions/0127-cfm-futures-account-mirror.md)) |
-| Futures books (read-only; live starts disabled) | `uv run thytrader-operator futures-books` | `GET /api/v1/operator/futures-books` (every paper futures book: bound contract, side and contracts, mark, USD equity, notional, leverage, overnight initial/maintenance margin, liquidation buffer vs the policy minimum, liquidation price, funding ledger, `entry_blocks` and `unknown` evidence, plus the `futures.paper_capital_usd` envelope; one bot: `GET /api/v1/deployments/{id}/futures`; [ADR 0129](../../docs/decisions/0129-paper-futures-books-and-shared-collateral-risk.md)) |
-| Futures funding history | `uv run thytrader-operator funding [--product-id BIP-20DEC30-CDE] [--hours 1..720]` | `GET /api/v1/operator/funding` (read-only Coinbase CFM perp funding recorded by the market-data worker every 5 minutes; poller health, per-contract coverage, gaps and conflicts; `--product-id` adds every stored hour; futures cannot be ordered; [ADR 0126](../../docs/decisions/0126-futures-instrument-catalog-read-only.md)) |
+| Futures books (read-only) | `uv run thytrader-operator futures-books` | `GET /api/v1/operator/futures-books` (every paper and live futures book: bound contract, side and contracts, mark, USD equity, notional, leverage, overnight initial/maintenance margin, liquidation buffer vs the policy minimum, liquidation price, funding ledger, `entry_blocks` and `unknown` evidence, plus the `futures.paper_capital_usd` envelope; one bot: `GET /api/v1/deployments/{id}/futures`; [ADR 0129](../../docs/decisions/0129-paper-futures-books-and-shared-collateral-risk.md)) |
+| Futures funding history | `uv run thytrader-operator funding [--product-id BIP-20DEC30-CDE] [--hours 1..720]` | `GET /api/v1/operator/funding` (read-only Coinbase CFM perp funding recorded by the market-data worker every 5 minutes; poller health, per-contract coverage, gaps and conflicts; `--product-id` adds every stored hour; this report places no order; [ADR 0126](../../docs/decisions/0126-futures-instrument-catalog-read-only.md)) |
 | Indicators | `uv run thytrader-operator indicators` | `GET /api/v1/operator/indicators` |
 | Strategies / runtimes | `uv run thytrader-operator strategies` | `GET /api/v1/operator/strategies` |
 | Runtime watch | `uv run thytrader-operator runtime [--deployment-id UUID]` | `GET /api/v1/operator/runtime` (component `execution_market_data` / `DEMO_MARKET_DATA` when Coinbase credentials are absent and paper books evaluate synthetic demo candles; `payload.execution_cycle`: the last cycle's phase timings, slowest books, venue request counts and latency, window-cache warming, and recent durations; ADR 0131) |
@@ -138,7 +138,7 @@ confirmation. These observations never authorize replacement, cancellation, or f
 `strategies` lists the 100 most recently updated strategies (`strategy_id`, `name`, `revision`, `valid`,
 `current_fingerprint` or `null` when the saved definition is invalid, `product_id`, `timeframe`,
 `updated_at`) plus deployment rows; there are no drafts, publications, or versions. Deployment rows
-carry `strategy_id` (null for a stopped live book of a deleted strategy), the snapshot
+carry `strategy_id` (null for a stopped paper or live book of a deleted strategy), the snapshot
 `strategy_fingerprint`, `strategy_name`, and `strategy_deleted`. A deployment whose
 `strategy_fingerprint` differs from its strategy's `current_fingerprint` runs an earlier edit.
 Read `partial_result_warnings`: an older deployed strategy can be absent from the bounded library
@@ -405,8 +405,9 @@ asked to restart. Field details: [report schemas](references/report-schemas.md).
    `products --kind future` (or `all`) adds `payload.futures[]`: each Coinbase futures contract's
    `kind` (`perpetual_future` or `dated_future`), `underlying` (the venue's root unit: `BIP` is
    BTC, never read it from the id), `contract_size`, sizes in **contracts**, margin rates,
-   current `funding_rate` and session facts, with `orderable: false`. Futures are observation
-   only; nothing can order them. `FUTURES_CATALOG_UNCONFIGURED` means demo mode;
+   current `funding_rate` and session facts, with `orderable: false`. These catalog rows are
+   observation. A live futures book starts in the runtime lane with `--i-understand-live` and
+   `--i-understand-live-futures`. `FUTURES_CATALOG_UNCONFIGURED` means demo mode;
    `FUTURES_CATALOG_UNAVAILABLE` means the listing could not be read or proved complete.
    In `data-catalog`, judge configured coverage by `watch_complete`. For a watched row `complete`
    is the same watch-relative fact ([ADR 0095](../../docs/decisions/0095-sparse-markets-no-trade-bars-listing-floors.md));
@@ -469,7 +470,7 @@ asked to restart. Field details: [report schemas](references/report-schemas.md).
    `Timed out after N s waiting for the ThyTrader API to answer GET …` hit a busy API, not a
    failed one; reads are safe to repeat after a short wait.
 7. Separate verified report fields from hypotheses.
-8. Stop. Watchlist/ingest/gap-fill require `skills/thytrader-data/SKILL.md` and `--confirm`. Strategy create/save/import/clone/delete and backtests/studies require `skills/thytrader-research/SKILL.md` and `--confirm`. Deploy, pause, resume, stop, fleet controls, live arming, risk-policy publication, and Coinbase credential show/set/clear require `skills/thytrader-runtime/SKILL.md` with `--confirm` unless YOLO covers that tier (live start, live resume, and live place-order also `--i-understand-live`). Credential set/clear always need `--confirm`; YOLO never covers them. Sequencing data → research → optional paper uses `skills/thytrader-playbook/SKILL.md` and still never starts live. Journals, sentiment/pattern hooks, notify, and fail-closed `train` use `skills/thytrader-memory/SKILL.md` with `--confirm`; YOLO never covers that lane.
+8. Stop. Watchlist/ingest/gap-fill require `skills/thytrader-data/SKILL.md` and `--confirm`. Strategy create/save/import/clone/delete and backtests/studies require `skills/thytrader-research/SKILL.md` and `--confirm`. Deploy, pause, resume, stop, fleet controls, live arming, risk-policy publication, and Coinbase credential show/set/clear require `skills/thytrader-runtime/SKILL.md` with `--confirm` unless YOLO covers that tier (live start, live resume, and live place-order also `--i-understand-live`). A live futures start also needs `--i-understand-live-futures`. Credential set/clear always need `--confirm`; YOLO never covers them. Sequencing data → research → optional paper uses `skills/thytrader-playbook/SKILL.md` and still never starts live. Journals, sentiment/pattern hooks, notify, and fail-closed `train` use `skills/thytrader-memory/SKILL.md` with `--confirm`; YOLO never covers that lane.
 
 ## Forbidden
 
@@ -503,6 +504,7 @@ never returns `api_key`. Coinbase keys never go to the browser.
 The chat invokes the same versioned HTTP skill routes as these CLIs. Operator tools stay read-only.
 Data, research, runtime, and memory mutations wait on in-app confirmation (`--confirm`). Live start,
 live resume, and live place-order also need the understand-live checkbox. YOLO never skips understand-live.
+Futures strategy starts use `thytrader-runtime` with `--fee-per-contract` and, when live, `--i-understand-live-futures`.
 Memory always confirms. The playbook never starts live. This skill stays read-only; chat is not
 extra trading authority and not a substitute for the lane skills.
 
@@ -820,7 +822,7 @@ Tiny Decimal rounding differences are disclosed separately. Paper/live reports
 leave this backtest-only field null; those modes retain their fill-ledger reports.
 For bounded research reads/exports and legacy-null warnings, use the research skill.
 
-Health requires the shipped schema revision (`0074`). After updating main, use `make run` to
+Health requires the shipped schema revision (`0083`). After updating main, use `make run` to
 apply migrations and rebuild the services.
 
 Venue order-state observation time is persisted separately from local `updated_at`
@@ -858,9 +860,11 @@ were never observed (the worker was down); gaps are never filled or treated as z
 Contracts with trading sessions (`twenty_four_by_seven: false`, such as index perps) have no
 funding hours while closed: their gaps are listed but do not degrade the report.
 `FUTURES_POLLER_NOT_RUN` and `FUTURES_POLLER_STALE` point at the market-data worker.
-No lane can place a live futures order or adopt or live-deploy a futures contract. Futures
-strategies run only as **paper** books, started through `thytrader-runtime` (see Paper futures
-books below).
+This funding report places no order. A futures strategy runs as a paper book or as a live book
+after the runtime lane's acknowledged start (`--i-understand-live` and
+`--i-understand-live-futures`, ADR 0134 P2-7). Adoption, portfolio sleeves, and discretionary
+orders stay on spot product ids. The futures order path is `live_futures_start`. See Paper futures
+books below.
 
 ## Futures account mirror (ADR 0127)
 
@@ -947,9 +951,10 @@ the open and `--until` a few minutes after the close; do the steps at least two 
 
 ## Paper futures books (ADR 0129)
 
-`uv run thytrader-operator futures-books` is read-only and lists every paper futures book the
-runtime lane started (`thytrader-runtime start --mode paper ... --fee-per-contract F` on a
-`instrument.kind: future` strategy). Every amount is **USD** (the CFM settlement currency) and is
+`uv run thytrader-operator futures-books` is read-only and lists paper and live futures books.
+Paper books use `thytrader-runtime start --mode paper` with `--fee-per-contract` on an
+`instrument.kind: future` strategy. Live books use the runtime skill's acknowledged start.
+Every amount is **USD** (the CFM settlement currency) and is
 never added to USDC or USDT amounts; `null` is unknown, never zero.
 
 - `payload.paper_capital_usd` (the policy's `futures.paper_capital_usd`, `null` while unset),

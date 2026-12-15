@@ -15,7 +15,7 @@ export function productIdQuote(productId: string): string | null {
 /** Coinbase CDE futures product ids (`BIP-20DEC30-CDE`), as the backend recognises them. */
 const FUTURES_PRODUCT_ID = /^[A-Z0-9]{2,6}-\d{2}[A-Z]{3}\d{2}-CDE$/;
 
-/** Whether `productId` names a Coinbase CFM futures contract (a USD paper futures book). */
+/** Whether `productId` names a Coinbase CFM futures contract (a paper or live USD book). */
 export function isFuturesProductId(productId: string): boolean {
 	return FUTURES_PRODUCT_ID.test(productId.trim().toUpperCase());
 }

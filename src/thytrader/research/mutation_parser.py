@@ -175,8 +175,8 @@ def _add_strategy_commands(
         "delete-strategy",
         parents=[trailing],
         help=(
-            "Hard-delete one strategy with its backtests, studies, jobs, and paper bots. "
-            "Refused while a bot is running or paused; stopped live bots are kept."
+            "Permanently delete a strategy and its research. Stopped paper and live bots keep "
+            "their history. Running or paused bots block deletion."
         ),
     )
     remove.add_argument("--strategy-id", required=True)

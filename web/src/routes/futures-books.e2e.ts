@@ -546,9 +546,11 @@ test('Run stage starts a paper futures book with all three fees; live is CLI-onl
 	await expect(live.getByTestId('live-futures-cli-only')).toContainText(
 		'Live futures start from the CLI only'
 	);
-	await expect(live.getByTestId('live-futures-cli-only')).toContainText(
-		'--i-understand-live-futures'
-	);
+	for (const flag of ['--i-understand-live', '--i-understand-live-futures', '--confirm']) {
+		await expect(
+			live.getByTestId('live-futures-cli-only').getByText(flag, { exact: true })
+		).toBeVisible();
+	}
 	await expect(live.getByRole('button', { name: 'Arm live trading…' })).toHaveCount(0);
 
 	const paper = page.getByTestId('paper-card');
