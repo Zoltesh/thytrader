@@ -386,7 +386,9 @@ test('every row offers clone and delete, including invalid work in progress', as
 	await expect(row.getByRole('button', { name: /Archive/ })).toHaveCount(0);
 });
 
-test('single delete previews what goes, keeps live history, then deletes', async ({ page }) => {
+test('single delete previews what goes, keeps paper and live history, then deletes', async ({
+	page
+}) => {
 	let deleted = false;
 	const dryRuns: BulkBody[] = [];
 	await page.route(isStrategyLibraryRequest, (route) =>
@@ -410,7 +412,7 @@ test('single delete previews what goes, keeps live history, then deletes', async
 							...zeroCounts,
 							backtests: 4,
 							snapshots: 2,
-							paper_deployments: 1,
+							paper_deployments: 0,
 							live_deployments_kept: 1
 						}
 					}
@@ -445,7 +447,8 @@ test('single delete previews what goes, keeps live history, then deletes', async
 	await expect(dialog.getByTestId('delete-preview')).toContainText(
 		'1 stopped live bot kept with full history'
 	);
-	await expect(dialog).toContainText('Live history is kept');
+	await expect(dialog).toContainText('Stopped paper and live bots keep their orders');
+	await expect(dialog.getByTestId('delete-preview')).not.toContainText('paper bot');
 	await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
 	expect(dryRuns).toEqual([{ strategy_ids: [strategyId], confirm: false, dry_run: true }]);
 	await dialog.getByRole('button', { name: 'Delete 1 strategy' }).click();

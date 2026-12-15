@@ -4,9 +4,9 @@
 	 * `GET /api/v1/operator/futures-account`. Buying power, margin ratio, liquidation
 	 * buffer and funding PnL in USD, plus the fact that buying power is shared with the
 	 * USDC spot balance. The account section is hidden when futures were never observed
-	 * (demo, no database). Below it, the paper futures books from
-	 * `GET /api/v1/operator/futures-books` (ADR 0129); the card shows whenever either
-	 * source has something to say. ThyTrader places no futures orders; nothing here acts.
+	 * (demo, no database). Below it, the paper and live books from
+	 * `GET /api/v1/operator/futures-books` (ADRs 0129 and 0134). Neither section
+	 * can submit orders.
 	 */
 	import { onMount } from 'svelte';
 	import { futuresBooksSection } from '$lib/futures-book';

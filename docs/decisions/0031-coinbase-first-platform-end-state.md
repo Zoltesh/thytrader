@@ -1,7 +1,7 @@
 # 0031: Coinbase-first research and trading platform end-state
 
-- Status: Accepted — superseded in part by [0046](0046-shipped-vs-remaining-0031-destination.md)
-  (`1m`/`2h` clocks and on-demand are implemented; multi-instrument documents are not)
+- Status: Accepted — superseded in part by [0046](0046-shipped-vs-remaining-0031-destination.md),
+  [0056](0056-multi-instrument-documents-and-pyramiding.md) and [0134](0134-live-futures-order-path.md).
 - Date: 2026-09-15
 - Relates to: [0004](0004-safe-execution-and-access.md), [0005](0005-canonical-strategy-schema.md),
   [0018](0018-5m-paper-not-live.md), [0020](0020-complete-only-15m-datasets.md),

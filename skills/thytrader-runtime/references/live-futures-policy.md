@@ -1,7 +1,7 @@
 # Live futures policy, start and runtime (ADR 0134 P2-2–P2-7)
 
 Publishing the policy grants no trading by itself. A live futures book exists only after the
-operator's acknowledged start below (ops contract v106, `futures_order_paths:
+operator's acknowledged start below (ops contract v113, `futures_order_paths:
 ["live_futures_start"]`). Never start one without the operator's explicit go-ahead for that
 product and USD amount; never probe order endpoints or import an adapter as a workaround.
 

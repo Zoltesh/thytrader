@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Paper futures book of a futures bot (ADR 0129 §4) from
+	 * Paper or live futures book (ADRs 0129 and 0134) from
 	 * `GET /api/v1/deployments/{id}/futures`: the bound contract, side and contracts,
 	 * entry and mark, equity, cash, notional, leverage against the policy maximum,
 	 * overnight margin, the liquidation buffer against the policy minimum, the
@@ -33,7 +33,7 @@
 			{book.state.data?.mode === 'live' ? 'Live' : 'Paper'} futures book (USD)
 		</h2>
 		<span class="chip paper"
-			>{book.state.data?.mode === 'live' ? 'Read-only · starts disabled' : 'Paper only'}</span
+			>{book.state.data?.mode === 'live' ? 'Live trading · read-only view' : 'Paper only'}</span
 		>
 		{#if view?.latched}<span class="chip warn-chip">Daily-loss breaker latched</span>{/if}
 	</div>

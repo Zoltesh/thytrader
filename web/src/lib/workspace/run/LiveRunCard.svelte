@@ -63,9 +63,11 @@
 		{/each}
 		{#if futures}
 			<p class="refused" role="status" data-testid="live-futures-cli-only">
-				Live futures start from the CLI only: <code>thytrader-runtime start --mode live</code> with
+				Live futures start from the CLI only. Use <code>thytrader-runtime start --mode live</code>
+				with
 				<code>--fee-per-contract</code>, <code>--futures-capital-usd</code>,
-				<code>--i-understand-live-futures</code> and <code>--confirm</code>.
+				<code>--i-understand-live</code>, <code>--i-understand-live-futures</code> and
+				<code>--confirm</code>.
 			</p>
 		{:else}
 			<h3 class="sub">Live preflight</h3>

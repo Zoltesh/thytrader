@@ -1,6 +1,7 @@
 # 0135: Durable live futures safety obligations
 
-- Status: Accepted (dormant injected runtime only; not live venue approval)
+- Status: Accepted for the injected runtime at P2-4. See
+  [0134](0134-live-futures-order-path.md) for the later live start and its authorization gates.
 - Date: 2026-10-11
 - Amends: [0134](0134-live-futures-order-path.md), P2-4 persistence and safety workflow
 - Relates to: [0119](0119-venue-order-observation-provenance.md),

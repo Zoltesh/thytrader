@@ -1,6 +1,7 @@
 # 0127: Read-only Coinbase CFM futures account mirror
 
-- Status: Accepted
+- Status: Accepted — mirror contents amended by
+  [0151](0151-futures-evidence-shared-by-execution-and-reports.md).
 - Date: 2026-10-10
 - Relates to: [0006](0006-credential-permission-acceptance.md),
   [0106](0106-account-risk-capital-and-live-startup-baselines.md),

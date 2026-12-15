@@ -139,17 +139,14 @@ def _parser() -> argparse.ArgumentParser:
         "--kind",
         choices=("spot", "future", "all"),
         default="spot",
-        help=(
-            "spot (default, unchanged report), future (futures contracts only; not orderable), "
-            "or all."
-        ),
+        help="Show spot products (default), futures contracts, or both. This report is read-only.",
     )
     funding = subparsers.add_parser(
         "funding",
         parents=[trailing],
         help=(
-            "Recorded Coinbase futures (CFM) funding-rate history and futures poller health. "
-            "Read-only; futures cannot be ordered."
+            "Read-only history of Coinbase futures (CFM) funding rates and the health "
+            "of the funding poller."
         ),
     )
     funding.add_argument(
@@ -170,9 +167,9 @@ def _parser() -> argparse.ArgumentParser:
         "futures-books",
         parents=[trailing],
         help=(
-            "Paper/live futures visibility (live starts disabled): contract, venue comparison, "
-            "equity, notional, leverage, overnight initial/maintenance margin, liquidation "
-            "buffer vs the policy minimum, and the funding ledger. USD; read-only."
+            "Inspect paper and live futures books in USD. Compare the book with the venue "
+            "and review equity, notional, leverage, overnight margin, liquidation buffer "
+            "and funding. Read-only. Start eligible books through thytrader-runtime."
         ),
     )
     subparsers.add_parser(

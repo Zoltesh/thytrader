@@ -1,6 +1,9 @@
 # 0095: Sparse markets keep their history: confirmed no-trade bars and listing-only floors
 
-- Status: Accepted — amended by [0154](0154-execution-parity-and-fee-replay.md)
+- Status: Accepted — amended by [0104](0104-bounded-newest-candle-wait.md),
+  [0113](0113-deploy-anchored-window-cache.md),
+  [0146](0146-data-gap-pauses-clear-themselves.md) and
+  [0154](0154-execution-parity-and-fee-replay.md).
 - Date: 2026-10-02
 - Supersedes in part: [0085](0085-fast-research-ingest.md) ("missing bars end a run and are never
   interpolated", "a final hole directly before the walked segment becomes `history_floor_at`", and

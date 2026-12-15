@@ -1,116 +1,179 @@
 # Setup
 
-The supported local stack uses Docker Compose. It starts PostgreSQL, applies the explicit Alembic
-migration, then starts the API, portfolio worker, market-data worker, execution worker, research
-worker, and web UI with health checks and **loopback-only** host ports.
+ThyTrader runs on your own machine as a Docker Compose stack. Every port it publishes is bound to
+`127.0.0.1`, so nothing is reachable from your network unless you change that yourself.
 
-Needs Docker Compose and [`uv`](https://docs.astral.sh/uv). From a fresh clone:
+## What you need
+
+- Docker with the Compose v2 plugin (`docker compose`, not the old `docker-compose`).
+- [`uv`](https://docs.astral.sh/uv). The first `make run` uses it to fetch Python 3.14 and the
+  project's dependencies on your host.
+- `make`, or run the underlying script directly (shown below).
+- About 8 GB of RAM is comfortable for the default two research workers.
+
+Coinbase credentials are optional. Without them ThyTrader shows deterministic demo balances and
+paper bots trade synthetic demo candles.
+
+## First run
 
 ```bash
+git clone https://github.com/Zoltesh/thytrader.git
+cd thytrader
 make run
 ```
 
-`make run` wraps `scripts/setup_local_stack.py`. The equivalent direct invocation is:
+`make run` is a thin wrapper around `uv run python scripts/setup_local_stack.py`. It does the
+following, in order.
 
-```bash
-uv run python scripts/setup_local_stack.py
-```
+1. Checks that `docker compose` works.
+2. Writes local database settings into the ignored `.env` file. Other lines in `.env` are left
+   alone.
+3. Builds the images.
+4. Starts PostgreSQL and waits for it to be healthy.
+5. Runs the Alembic migration as a one-shot service.
+6. Starts the API, the four workers and the web UI, and waits for every health check.
 
-The command is safe to rerun. It preserves unrelated ignored `.env` entries, creates matching
-local-only database settings when needed, refuses to replace a user-managed database URL, builds the
-images, starts and waits for a healthy PostgreSQL service, runs Alembic as a one-shot gate, then
-starts API, the workers, and web only after migration succeeds. The final startup waits for all
-service health checks and **does not print credentials or connection URLs**. It also recognizes and
-safely updates ThyTrader's former generated `127.0.0.1:5433` database URL while continuing to reject
-arbitrary custom URLs. Duplicate ThyTrader-managed database keys are rejected as ambiguous rather
-than partially rewritten.
+It never prints credentials or connection URLs. When it finishes you will see
+`ThyTrader is ready at http://127.0.0.1:5175.`
 
-| What | Where |
+| Service | Address |
 |---|---|
-| Dashboard | http://127.0.0.1:5175 |
-| API ready | http://127.0.0.1:8200/health/ready (default port; see below) |
-| PostgreSQL | `127.0.0.1:5439` (loopback only) |
+| Web UI | http://127.0.0.1:5175 |
+| API readiness | http://127.0.0.1:8200/health/ready |
+| PostgreSQL | `127.0.0.1:5439` |
 
-`THYTRADER_API_PORT` defaults to `8200`. If you override it in ignored `.env`, Compose applies the
-same value to the API listener, loopback host mapping, API readiness probe, and the web container's
-internal proxy target. The `thytrader-*` CLIs read the same settings: they resolve the API base URL
-from `--base-url`, then `THYTRADER_API_BASE_URL`, then `THYTRADER_API_HOST` / `THYTRADER_API_PORT`,
-so they follow an override without extra flags. Raw `curl` does not; export the origin once and use
-it, for example `export THYTRADER_API_BASE_URL=http://127.0.0.1:8000` (your port) and
-`curl -sS "$THYTRADER_API_BASE_URL/health/ready"`.
+After pulling new code, `make run` rebuilds the images and applies pending migrations. On an
+existing installation, review the changes and back up persistent data before upgrading. Plan for
+the workers to restart. Stopping a worker does not cancel resting exchange orders.
 
-## Credentials (names only)
+### The local database password
 
-Leave Coinbase variables empty for deterministic demo balances. Configure both
-`THYTRADER_COINBASE_API_KEY_NAME` and `THYTRADER_COINBASE_API_PRIVATE_KEY` in ignored `.env`, or
-set/rotate/clear them from loopback Settings (`http://127.0.0.1:5175/settings`) or
-`thytrader-runtime set-coinbase-credentials --private-key-file … --confirm`. GET never echoes
-secrets. The portfolio and execution workers reload credentials from the shared credentials
-volume within about 5 seconds without restart (the execution worker swaps its live broker,
-Coinbase candles, and user-order feed between cycles; [ADR 0078](../decisions/0078-live-readiness-http-ack-venue-reload-definite-rejects.md)). The market-data
-ingest worker keeps its startup provider until restarted. Without credentials, paper evaluates
-synthetic demo candles and live deployments pause. Setting credentials does not arm live trading. ThyTrader accepts View + Trade keys and keys with additional
-permissions. The portfolio screen is read-only; it never submits an order.
+Unless `.env` already sets `THYTRADER_PG_PASSWORD`, the generated database settings use the
+fixed development password from `compose.yaml`. Other local users can connect to the loopback
+port. Set a unique `THYTRADER_PG_PASSWORD` in `.env` **before the first run**, especially on a
+shared machine. Changing that setting later does not rotate the password in an existing database.
+Coordinate any later rotation with the database role and the connection settings.
 
-Never commit `.env`. `.env.example` lists names and placeholders only. Startup must not print
-secrets. See [Safety](safety.md).
+`make run` refuses to overwrite a `THYTRADER_DATABASE_URL` it did not write. It also refuses
+duplicate database keys in `.env` rather than guess which one you meant. A URL from older
+releases that pointed at port `5433` is updated to `5439` automatically.
 
-## Day-to-day Compose
+### Changing the API port
 
-```bash
-make status   # service health
-make logs     # follow API, workers, and web logs
-make down     # tear down Compose services (preserves database and market-data volumes)
-make stop     # synonym for make down
-```
+The API listens on `8200` unless you set `THYTRADER_API_PORT` in `.env`. Compose applies the same
+value to the API, its host port, its health check and the web UI's proxy. Run `make run` again
+after changing it.
 
-Inspect or stop without Make:
+The `thytrader-*` commands find the API from `--base-url`, then `THYTRADER_API_BASE_URL`, then
+`THYTRADER_API_HOST` and `THYTRADER_API_PORT`, so they follow your change. `curl` does not. Export
+the address once and use it everywhere.
 
 ```bash
-docker compose ps
-docker compose logs -f api worker market-data-worker execution-worker research-worker web
-docker compose down
+export THYTRADER_API_BASE_URL=http://127.0.0.1:8200   # use your port
+curl -sS "$THYTRADER_API_BASE_URL/health/ready"
 ```
 
-A normal `docker compose down` (and `make down` / `make stop`) preserves PostgreSQL and immutable
-market-data volumes. Only `docker compose down -v` destroys them and is intentionally destructive.
+## Using the CLIs with the Compose stack
 
-## Portfolio snapshots and Home
+Run every `uv run thytrader-*` command from the repository root.
 
-The portfolio worker takes a snapshot at startup and then every five minutes by default. Configure a
-value between 60 seconds and 24 hours in `thytrader.yaml` (`snapshot_interval_seconds`). The change
-applies without restart. Home's **Refresh balances** button is read-only; it never creates history
-points.
+Read-only commands such as `uv run thytrader-operator health` work immediately. For a command
+that changes state through the Compose API, a host CLI also needs the **installation token**.
+The API generates it inside the credentials volume. The web server already has access.
 
-Home's **Portfolio value** chart offers `1D`, `1W`, `1M`, and `3M` ranges (the API's `24h`, `7d`,
-and `30d` ranges; `3M` reads `all` and keeps the last 90 days). The API performs the range query and
-bounds the response to 300 representative observations, preserving the range endpoints without
-returning an unbounded browser payload; the chart then says "representative sample". The chart
-compares the latest snapshot with the oldest displayed one, exposes exact point timestamps and
-values to pointer and keyboard users, and marks snapshot cadence as behind when the latest persisted
-observation is more than two configured sampling intervals old. Gaps remain visible rather than
-being interpolated: a gap is a missed observation, or in a representative sample a hole longer than
-the spacing between its snapshots.
+For a default installation on a trusted host, copy the token into the ignored credentials
+directory. Run this from the checkout for that installation. It replaces any existing local
+token only after a successful read. If you already supply `THYTRADER_INSTALLATION_TOKEN` or use
+a custom `THYTRADER_CREDENTIALS_DIR`, use your installation’s configuration instead.
 
-Home's **Data health** disclosure (closed by default, or open at `/#data-health`) lists the watched
-datasets from the data catalog and includes **Data-source diagnostics**: a read-only connection and
-candle-integrity check for a selected USD, USDC, or USDT spot product. It shows request-time
-validation plus the separate worker's durable coverage and failure state; it is **not** a price
-chart, trading signal, profitability result, or trading-readiness claim. It uses Coinbase data when
-credentials are configured, or deterministic demo data otherwise.
+```bash
+(
+  set -eu
+  umask 077
+  mkdir -p .thytrader-credentials
+  tmp=$(mktemp .thytrader-credentials/.token.XXXXXX)
+  trap 'rm -f "$tmp"' EXIT
+  docker compose exec -T api cat /var/lib/thytrader/credentials/.installation-token > "$tmp"
+  test -s "$tmp"
+  mv "$tmp" .thytrader-credentials/.installation-token
+)
+```
 
-## Market-data worker
+The CLI sends the token automatically. A stale copy can cause HTTP 401 after the credentials
+volume is recreated. Repeat the copy for the same installation. Never display the token or
+paste it into a command or chat.
 
-The separately supervised market-data worker maintains complete-only verified Parquet datasets for
-1h, 5m, 15m, 30m, 6h, 1d, 1m, 2h, and 4h (each is also a legal strategy, paper, live, and HTF
-clock), publishes only complete verified Parquet and manifests, and retries every five minutes by
-default. PostgreSQL records its latest attempt, verified coverage, freshness, fingerprint, and
-redacted failure state. Cadence, lookback, and default product live in `thytrader.yaml` and apply
-without restart. Dataset root stays env-at-boot (`THYTRADER_MARKET_DATA_DATASET_ROOT`). Compose mounts
-that immutable dataset volume read-write only in the market-data worker and read-only in the API so
-browser dataset selection and backtest verification consume the exact artifacts the worker published.
+## Coinbase credentials
 
-Inspect ingestion evidence or restart only that failure domain:
+You can add, rotate or clear Coinbase Advanced Trade credentials in three ways.
+
+- **Settings** in the browser (http://127.0.0.1:5175/settings). This is the simplest option.
+- `uv run thytrader-runtime set-coinbase-credentials --api-key-name NAME --private-key-file
+  PATH --confirm`, or `clear-coinbase-credentials --confirm`. The private key is always read from
+  a file, never from the command line.
+- `THYTRADER_COINBASE_API_KEY_NAME` and `THYTRADER_COINBASE_API_PRIVATE_KEY` in `.env`, followed by
+  `make run`. Set both or neither.
+
+Keep them in one place so you always know which key is active. Credentials saved from Settings or
+the CLI reach the portfolio and execution workers within about five seconds, without a restart
+([ADR 0078](../decisions/0078-live-readiness-http-ack-venue-reload-definite-rejects.md)). The
+market-data worker keeps the provider it started with until you restart it with
+`docker compose restart market-data-worker`.
+
+A key with View and Trade permissions is enough. Keys with more permissions are accepted, and
+ThyTrader reports what it detects. Neither the key nor the permissions arm live trading. See
+[Safety](safety.md) for what does.
+
+Without credentials, live bots pause, and paper bots evaluate synthetic demo candles. The operator
+`runtime` report then shows `DEMO_MARKET_DATA`.
+
+## Day-to-day commands
+
+```bash
+make status   # service health (docker compose ps)
+make logs     # follow API, worker and web logs
+make down     # stop and remove the containers. Data volumes and .env are kept
+make stop     # same as make down
+```
+
+`make down` and a plain `docker compose down` keep the database, market-data and credentials
+volumes. Only `docker compose down -v` deletes them, and with them your history, datasets and
+installation token. There is no undo.
+
+## Settings that change without a restart
+
+Non-secret settings live in `thytrader.yaml` at the repository root. Compose mounts that file into
+the containers, and the browser's Settings page writes to it. That means saving Settings shows up
+as a change in `git status`. Changes to YOLO, log level, worker intervals, market-data lookback,
+the default ingest product and the notification provider apply without a restart. The bind
+address, API port, environment and dataset location are read at startup only.
+
+Secrets never go in `thytrader.yaml`. They stay in `.env` or the credentials volume.
+
+## Portfolio snapshots
+
+The portfolio worker records your Coinbase balances at startup and then every five minutes. Change
+`snapshot_interval_seconds` in `thytrader.yaml` (60 seconds to 24 hours). **Refresh balances** on
+Home re-reads Coinbase but does not add a history point.
+
+Home's **Spot portfolio value** chart offers `1D`, `1W`, `1M` and `3M`. `3M` reads all history and
+keeps the last 90 days. Long ranges are thinned to at most 300 representative points, and the chart
+says so. Missed snapshots stay visible as gaps and are never filled in. The chart marks the cadence
+as behind when the newest snapshot is more than two intervals old. Only live balances are
+recorded, so demo mode draws no history.
+
+## Market data
+
+A separate market-data worker downloads Coinbase candles and publishes them as verified, immutable
+Parquet datasets. It supports `1m`, `5m`, `15m`, `30m`, `1h`, `2h`, `4h`, `6h` and `1d`, the same
+clocks strategies and bots can use. It only publishes complete, verified data and retries every
+five minutes by default. Cadence, lookback and default product are set in `thytrader.yaml`. The
+dataset location (`THYTRADER_MARKET_DATA_DATASET_ROOT`) is read at startup.
+
+Only the market-data worker can write datasets. The API and research worker mount them read-only,
+so a backtest reads exactly what the worker published.
+
+To check ingestion or restart just that worker:
 
 ```bash
 curl -sS "${THYTRADER_API_BASE_URL:-http://127.0.0.1:8200}/api/v1/market-data/ingestion?product_id=BTC-USD"
@@ -118,25 +181,51 @@ docker compose restart market-data-worker
 docker compose logs --tail=100 market-data-worker
 ```
 
-Restart and automatic retries are idempotent for an unchanged aligned range. A failed attempt remains
-visible until a later verified publication succeeds; neither the endpoint nor anything on Home
-starts ingestion.
+Restarts and retries are safe to repeat. A failed attempt stays visible until a later one
+succeeds. Neither that endpoint nor Home starts a download. Use **Download data…** in a strategy's
+Test stage or the `thytrader-data` CLI for that.
 
-When the aligned lookback window advances, the worker publishes a new immutable dataset. The
-market-data worker garbage-collects superseded revisions at startup and every 6 hours (bounded and
-audited); it never deletes the newest revision or any fingerprint a stored record references. Do not
-manually remove manifests or Parquet files. For a one-shot pass, run
-`docker compose exec market-data-worker /app/.venv/bin/thytrader-market-data-retention` (dry run)
-and add `--confirm` to delete.
+Old dataset revisions are cleaned up at worker startup and every six hours. The newest revision and
+anything a stored backtest or bot references are always kept. Do not delete Parquet files or
+manifests by hand. To preview or run a cleanup pass yourself:
 
-## Native processes (iteration)
+```bash
+docker compose exec market-data-worker /app/.venv/bin/thytrader-market-data-retention
+docker compose exec market-data-worker /app/.venv/bin/thytrader-market-data-retention --confirm
+```
 
-Use native processes for fast backend or frontend iteration. ThyTrader requires Python 3.14 and
-`uv`; install the locked environment with `uv sync`. The web workspace is pinned to Node `22.23.1`
-in `.nvmrc`, so run `nvm use` before its first install.
+The first command is a dry run. The second deletes.
+
+Home's **Data health** section (closed by default, or open it at `/#data-health`) lists watched
+datasets and includes **Data-source diagnostics**. Those check the connection and candle integrity
+for one USD, USDC or USDT spot product. They are not a price chart, a signal or a sign that
+trading is ready.
+
+## Research workers
+
+Backtests, studies and portfolio backtests run only in the research worker
+([ADR 0092](../decisions/0092-research-worker-pool.md)). It never receives Coinbase credentials.
+`THYTRADER_RESEARCH_WORKER_COUNT` in `.env` (default 2) sets how many jobs run at once. Each
+process uses roughly 100 to 150 MB. If research jobs sit in `queued`, check that the
+`research-worker` service is healthy. Operator health reports `RESEARCH_WORKER_MISSING` when it
+is not.
+
+## Running without Docker (development)
+
+For backend or frontend development, use a separate checkout and database without live keys or
+active deployments. You need Python 3.14, `uv` and Node `22.23.1` (`nvm use` reads `.nvmrc`).
+If you bootstrapped this development checkout with `make run`, its `.env` already points at
+PostgreSQL on port `5439`. Stop the competing development services before running them natively.
+
+```bash
+docker compose stop api worker market-data-worker execution-worker research-worker web
+```
+
+Then apply migrations and start each process in its own terminal.
 
 ```bash
 uv sync
+uv run alembic upgrade head
 uv run thytrader-api
 uv run thytrader-worker
 uv run thytrader-market-data-worker
@@ -145,22 +234,12 @@ uv run thytrader-research-worker
 cd web && npm ci && npm run dev -- --open
 ```
 
-Backtests, studies, and portfolio backtests run only in `thytrader-research-worker`, which needs
-`THYTRADER_DATABASE_URL` ([ADR 0092](../decisions/0092-research-worker-pool.md)). Without it
-research jobs stay `queued` and operator health reports `RESEARCH_WORKER_MISSING`.
-`THYTRADER_RESEARCH_WORKER_COUNT` (default 2) sets how many jobs run at once; each worker process
-uses roughly 100–150 MB.
+To use your own PostgreSQL instead, set `THYTRADER_DATABASE_URL` in `.env` first. Without a
+database URL the research worker cannot claim jobs and history is not stored.
 
-For a user-managed PostgreSQL instance, set `THYTRADER_DATABASE_URL` in ignored `.env`, apply the
-explicit migration, then start the API and workers as separate processes:
-
-```bash
-uv run alembic upgrade head
-uv run thytrader-api
-uv run thytrader-worker
-uv run thytrader-market-data-worker
-uv run thytrader-execution-worker
-uv run thytrader-research-worker
-```
-
-Contributor quality gates live in the root [`AGENTS.md`](../../AGENTS.md).
+Native processes run in the `development` environment by default, where the installation token
+is not enforced. They use the ignored `.thytrader-credentials/` folder instead of the Compose
+volume. A native API reuses a token already there or creates one if the file is missing.
+When switching back to Compose, [copy the Compose token](#using-the-clis-with-the-compose-stack)
+if the host copy belongs to a different installation. See the [frontend guide](../../web/README.md)
+and [contributor checks](../../AGENTS.md).

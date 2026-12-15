@@ -1,6 +1,7 @@
 # 0082: Strategy as the root object — mutable strategies, automatic snapshots, hard delete
 
-- Status: Accepted
+- Status: Accepted — [0111](0111-durable-risk-accounting-scopes.md) supersedes deletion of
+  stopped paper execution evidence. Both stopped paper and live books retain their history.
 - Date: 2026-09-30
 - Supersedes in part: [0005](0005-canonical-strategy-schema.md) (immutable, versioned
   documents and the draft/published/archived lifecycle), [0007](0007-immutable-research-run-specifications.md)

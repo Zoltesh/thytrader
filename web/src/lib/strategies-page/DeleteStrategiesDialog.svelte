@@ -2,7 +2,7 @@
 	/**
 	 * Delete confirmation for one strategy or the selection. It lists the
 	 * server's dry run: what each strategy takes with it, which are blocked by
-	 * running or paused bots (with links to them), and that live history is kept.
+	 * running or paused bots (with links to them), and the history retained for stopped bots.
 	 */
 	import { resolve } from '$app/paths';
 	import ConfirmDialog from '$lib/ConfirmDialog.svelte';
@@ -66,12 +66,12 @@
 	{onconfirm}
 >
 	<p>
-		Deleting is permanent. Each strategy and its backtests, studies, research jobs, rules snapshots,
-		and paper bots (with their orders and trade reasons) are removed.
+		Deleting is permanent. It removes each strategy, its backtests, studies, research jobs and any
+		rule snapshots that no bot needs.
 	</p>
 	<p class="kept">
-		Live history is kept: stopped live bots keep their orders, fills, positions, trade reasons, and
-		the rules they ran, and show as “(deleted strategy)”.
+		Stopped paper and live bots keep their orders, fills, positions, trade reasons and the rules
+		they ran. Find them under Portfolio with the label “(deleted strategy)”.
 	</p>
 	{#if deletePreviewLoading}
 		<p class="faint" aria-busy="true">Checking what would be deleted…</p>

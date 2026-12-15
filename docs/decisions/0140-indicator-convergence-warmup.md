@@ -1,6 +1,7 @@
 # 0140: Indicator convergence warmup policy
 
-- Status: Accepted
+- Status: Accepted — [0142](0142-opt-in-start-safeguards.md) supersedes the default
+  refusals in decisions 6 and 8. Starts warn unless the corresponding safeguard is enabled.
 - Date: 2026-10-14
 - Relates to: [0082](0082-strategy-root-mutable-strategies-auto-snapshots.md),
   [0086](0086-indicator-catalog-expansion-and-offset.md),

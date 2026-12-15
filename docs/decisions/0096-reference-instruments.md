@@ -24,15 +24,17 @@ be written down. Operands were only indicators of the traded instrument (or lite
 ### 1. Schema
 
 ```json
-"data_requirements": {
-  "warmup_bars": 50,
-  "required_fields": ["open", "high", "low", "close", "volume"],
-  "reference_instruments": [{"id": "btc", "product_id": "BTC-USDC", "timeframe": "1d"}]
-},
-"indicators": [
-  {"id": "btc_close", "kind": "identity", "input": "close", "source": "btc", "parameters": {}},
-  {"id": "btc_ema", "kind": "ema", "input": "close", "source": "btc", "parameters": {"period": 100}}
-]
+{
+  "data_requirements": {
+    "warmup_bars": 50,
+    "required_fields": ["open", "high", "low", "close", "volume"],
+    "reference_instruments": [{"id": "btc", "product_id": "BTC-USDC", "timeframe": "1d"}]
+  },
+  "indicators": [
+    {"id": "btc_close", "kind": "identity", "input": "close", "source": "btc", "parameters": {}},
+    {"id": "btc_ema", "kind": "ema", "input": "close", "source": "btc", "parameters": {"period": 100}}
+  ]
+}
 ```
 
 - At most **3** references. Each `id` matches `^[a-z][a-z0-9_]{0,31}$` and is unique. No

@@ -181,8 +181,8 @@ RESEARCH_TOOLS: tuple[ChatTool, ...] = (
     ChatTool(
         name="research_delete_strategy",
         description=(
-            "Hard-delete one strategy with its backtests, studies, jobs, and paper bots. "
-            "Refused (409) while a bot is running or paused; stopped live bots are kept. "
+            "Permanently delete a strategy and its research. Stopped paper and live bots keep "
+            "their history. Running or paused bots block deletion. "
             "Always needs explicit confirmation."
         ),
         lane=ChatLane.RESEARCH,

@@ -10,8 +10,8 @@
 	 * needs an explicit "real orders" checkbox before `i_understand_live: true`
 	 * is sent. The live preflight lists what existing endpoints report, with
 	 * `Unknown` where a source cannot be read; it is never a readiness verdict.
-	 * A futures strategy runs as a paper book only (ADR 0129): Paper asks for USD
-	 * cash and all three fees, and Live offers no arming.
+	 * For futures, Paper asks for USD cash and all three fees (ADR 0129).
+	 * Live points to the CLI for the separate live start (ADR 0134).
 	 *
 	 * This page owns the deployments, lifecycle, preflight and arming state; the
 	 * Paper and Live cards and the arm-live dialog render in `$lib/workspace/run`.

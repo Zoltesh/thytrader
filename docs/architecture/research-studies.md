@@ -7,8 +7,10 @@ submissions. It is a research-only composition layer: it cannot create an order 
 Coinbase, or grant paper/live authority. Child evidence stays the existing immutable run and result
 fingerprints. Every child uses the single backtest model (`engine: "thytrader-backtest"`,
 [ADR 0083](../decisions/0083-unified-backtest-model.md)); studies do not reinterpret its fill
-semantics. Plan and submit bodies take optional `spread_bps` and no engine-version field (sending
-one returns 422). Study documents, summaries, and catalog rows carry no engine version.
+semantics. Plan and submit bodies take optional `spread_bps`, `execution_stress`, and spot
+`volume_fee_schedule` (each child window restarts from its own copy of `history`) and no
+engine-version field (sending one returns 422). Study documents, summaries, and catalog rows carry
+no engine version.
 
 The public commands are:
 
@@ -147,7 +149,8 @@ lists every study that touches a strategy, and deleting any included strategy de
 `list-studies` returns newest-first summaries without child
 equity. `GET /api/v1/research/studies/{study_fingerprint}` defaults to the same bounded summary
 (`window_count`, aggregates, per-row axis values and bounds, `candidates[]`, and the stitched OOS
-path thinned to at most 200 marks with the full `point_count` and
+path thinned to at most 200 marks while keeping endpoints and the worst percentage drawdown peak
+and trough ahead of bucket extrema, alongside the full `point_count` and
 `stitched_oos_points_downsampled`). Pass `?detail=full` for child `windows` and every mark. `show-study` uses the default summary. `thytrader-operator studies` is the same catalog
 without trading authority.
 
@@ -209,9 +212,9 @@ labels a study's headline by its windows' roles.
 - `GET /api/v1/backtests/jobs/{job_id}` — async backtest job status and fingerprints when complete.
 - `GET /api/v1/operator/studies` — operator catalog report without child equity.
 
-Study requests forward `htf_dataset_fingerprint` and `indicator_dataset_fingerprints` onto each
-child backtest. Unbound extra indicator clocks still require those fingerprints; an extra TF that
-equals `htf_filter.timeframe` stays on the HTF dataset.
+Study requests forward `htf_dataset_fingerprint`, `indicator_dataset_fingerprints`,
+`reference_dataset_fingerprints`, `spread_bps`, `execution_stress`, and `volume_fee_schedule` onto
+each child backtest. An extra TF that equals `htf_filter.timeframe` stays on the HTF dataset.
 
 ## Explicitly not modeled
 
@@ -220,4 +223,5 @@ equals `htf_filter.timeframe` stays on the HTF dataset.
 - interpolating candles or equity across embargo gaps;
 - carrying open positions across OOS windows in one engine run;
 - rewriting WFO in-sample selection;
+- futures composed studies (study requests accept spot strategies only, while futures backtests run through `submit-backtest` or frozen campaigns).
 - extra exchanges or experiential ML.

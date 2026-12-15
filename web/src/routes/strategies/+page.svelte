@@ -7,7 +7,7 @@
 	 * Create, import, clone, and delete live here. Delete (one row or a
 	 * checkbox selection) first asks the server for a dry run, so the
 	 * accessible confirmation lists exactly what goes, which strategies are
-	 * blocked by running or paused bots, and that stopped live history is kept.
+	 * blocked by running or paused bots, and the history kept for stopped paper and live bots.
 	 * Results are shown per strategy, including partial failures.
 	 *
 	 * The library opens on "Mine" (ADR 0098): agent research strategies

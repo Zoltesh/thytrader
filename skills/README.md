@@ -29,8 +29,8 @@ File-only export, inspect and replay, separate from all eight HTTP lanes:
 
 ## Gates (every lane)
 
-- Operator is read-only. Data, research, runtime, portfolio, and memory mutations require
-  `--confirm`; the playbook forwards it.
+- Operator is read-only. By default, data, research, runtime, portfolio, desk and memory
+  mutations require `--confirm`. The playbook forwards it.
 - YOLO is an operator-enabled opt-in (default off) that may skip `--confirm` on the `data`,
   `research`, `paper`, and `live` tiers after an audit. YOLO on/off and tiers live in
   `thytrader.yaml` and apply without restart
@@ -38,9 +38,13 @@ File-only export, inspect and replay, separate from all eight HTTP lanes:
   `THYTRADER_YOLO_TIERS=paper` is valid.
 - Live start, live resume, and live place-order also require `--i-understand-live` (HTTP
   `i_understand_live: true`; 428 without it). YOLO never skips it.
-- Always confirmation-gated, whatever YOLO says: live place-order, `set-risk-policy`,
+- A live futures start also requires `--i-understand-live-futures` (HTTP
+  `i_understand_live_futures: true`). Missing it returns 428 `LIVE_FUTURES_ACK_REQUIRED`. YOLO
+  never skips it. Futures strategy starts use `thytrader-runtime`.
+- Always require confirmation for live futures starts, live place-order, selling or adopting
+  held coins, `set-risk-policy`,
   `set-settings`, Coinbase credential set/clear, `reset-breaker-latches`, `portfolio-reset-breaker`,
-  twin link/unlink, fleet controls, `--local` research, the portfolio lane, and the memory lane.
+  twin link/unlink, fleet controls, `--local` research and the portfolio, desk and memory lanes.
 - The playbook sequences existing CLIs and never starts live.
 
 ## Shared rules (every lane)
@@ -58,7 +62,9 @@ when the API is down.
 `Authorization: Bearer <installation-token>` from `THYTRADER_INSTALLATION_TOKEN` or
 `$THYTRADER_CREDENTIALS_DIR/.installation-token`. Every mutation CLI sends it automatically
 ([ADR 0070](../docs/decisions/0070-mutation-cli-installation-auth.md)); never paste tokens into
-commands. Reads stay unauthenticated. `GET /api/v1/security/status` reports the boundary (no
+commands. For a host CLI and a Compose API, follow the
+[installation token setup](../docs/user/setup.md#using-the-clis-with-the-compose-stack).
+Reads stay unauthenticated. `GET /api/v1/security/status` reports the boundary (no
 secrets).
 
 **Failures.** CLIs say what failed: `HTTP <status> <detail.code>: <detail.message>` for API

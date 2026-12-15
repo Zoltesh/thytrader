@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 432" width="1120" height="432" role="img" aria-labelledby="title desc">
+  <title id="title">Three ways to run a saved ThyTrader strategy</title>
+  <desc id="desc">Each start takes its own rule snapshot. A backtest uses historical candles. Paper trading simulates orders under risk checks. Live trading requires separate authorization and sends real orders to Coinbase. No mode automatically promotes to another.</desc>
+  <style>
+    text { font-family: "Geist", "Segoe UI", "Helvetica Neue", Arial, sans-serif; fill: #edf3f2; font-size: 24px; font-weight: 600; }
+    .note { font-size: 19px; font-weight: 400; fill: #aebabb; }
+    .label { font-family: "Geist Mono", "SFMono-Regular", Consolas, 'Courier New', monospace; font-size: 16px; font-weight: 600; letter-spacing: 1.5px; fill: #aebabb; }
+    .mint { fill: #5ce1b5; }
+    .amber { fill: #ffc063; }
+    .tile { fill: #13191a; stroke: #2b3637; stroke-width: 1.5; }
+    .icon { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 2.6; }
+  </style>
+  <rect width="1120" height="432" rx="20" fill="#0a0e0f"/>
+  <g fill="none" stroke="#477167" stroke-width="2">
+    <path d="M310 216H414M360 216V104Q360 88 376 88H414M360 216V328Q360 344 376 344H414"/>
+    <circle cx="360" cy="216" r="5" fill="#5ce1b5" stroke="#0a0e0f"/>
+    <path d="M405 82l9 6-9 6m0 116 9 6-9 6m0 116 9 6-9 6" stroke="#82baac"/>
+  </g>
+  <rect class="tile" x="36" y="99" width="274" height="234" rx="14"/>
+  <g class="icon" transform="translate(65 127)" color="#5ce1b5">
+    <path d="M1 12 25 1l24 11-24 11z" fill="#153d34"/>
+    <path d="M1 22l24 11 24-11M1 32l24 11 24-11"/>
+  </g>
+  <text x="65" y="211">Saved strategy</text>
+  <text class="note" x="65" y="246">Each start records</text>
+  <text class="note" x="65" y="271">a snapshot of the</text>
+  <text class="note" x="65" y="296">current rules.</text>
+  <rect class="tile" x="428" y="36" width="656" height="104" rx="14"/>
+  <rect class="tile" x="428" y="164" width="656" height="104" rx="14"/>
+  <rect x="428" y="292" width="656" height="104" rx="14" fill="#1d1913" stroke="#594222" stroke-width="1.5"/>
+  <g class="icon" color="#bac7c8" transform="translate(458 70)">
+    <path d="M1 18a17 17 0 1 0 5-12l-5 5m0-10v10h10M18 8v11l7 4"/>
+  </g>
+  <g class="icon" color="#5ce1b5" transform="translate(458 198)">
+    <rect x="1" y="3" width="34" height="30" rx="5" stroke-dasharray="5 5"/>
+    <path d="m9 22 6-7 6 5 6-8"/>
+  </g>
+  <g class="icon" color="#ffc063" transform="translate(458 326)">
+    <path d="m18 0 15 6v11q0 12-15 19Q3 29 3 17V6zM11 17l5 5 9-10"/>
+  </g>
+  <text x="521" y="81">Backtest</text>
+  <text class="note" x="521" y="110">Verified historical candles</text>
+  <text class="label" x="824" y="81">RESEARCH</text>
+  <text class="note" x="824" y="110">Simulated fills</text>
+  <text x="521" y="209">Paper</text>
+  <text class="note" x="521" y="238">Running bot with risk checks</text>
+  <text class="label mint" x="824" y="209">PAPER BROKER</text>
+  <text class="note" x="824" y="238">Simulated orders</text>
+  <text x="521" y="337">Live</text>
+  <text class="note" x="521" y="366">Risk checks and approval</text>
+  <text class="label amber" x="824" y="337">COINBASE</text>
+  <text class="note" x="824" y="366">Real orders</text>
+</svg>

@@ -7,7 +7,7 @@ Use only the shipped skills:
 - `thytrader-operator` — read-only diagnostics
 - `thytrader-data` — watchlist, ingest, gap-fill (`--confirm`)
 - `thytrader-research` — strategy create/save/import/clone/delete, backtests, studies (`--confirm`)
-- `thytrader-runtime` — paper/live start/pause/resume/stop (single bots and `portfolio-*` for whole portfolios), fleet controls, twin links, on-demand `place-order`, risk-policy publication, settings, and write-only Coinbase credentials (`--confirm`; live start, live resume, and live place-order also `--i-understand-live`)
+- `thytrader-runtime` — paper/live start/pause/resume/stop (single bots and `portfolio-*` for whole portfolios), fleet controls, twin links, on-demand `place-order`, risk-policy publication, settings, and write-only Coinbase credentials (`--confirm`; live start, live resume, and live place-order also `--i-understand-live`). A live futures start also needs `--i-understand-live-futures`. YOLO never covers that acknowledgement. The runtime skill has the command.
 - `thytrader-portfolio` — portfolios, sleeves, weights, limits, manager settings, portfolio backtests, journal, and the manager loop (briefing, proposals, a person's approve/decline) (`--confirm`; no deployment or order authority)
 - `thytrader-playbook` — data → research → optional paper via existing CLIs (`--confirm` forwarded; never live)
 - `thytrader-memory` — journals, sentiment/pattern hooks, monitor, notify, train/list-models/show-model (`--confirm`; YOLO never covers this lane)

@@ -1,6 +1,7 @@
 # 0129: Paper futures books and risk on a shared USDC collateral pool
 
-- Status: Accepted
+- Status: Accepted — funding, margin and collateral evidence amended by
+  [0151](0151-futures-evidence-shared-by-execution-and-reports.md).
 - Date: 2026-10-10
 - Relates to: [0033](0033-phase-10-risk-policy-registry.md),
   [0050](0050-daily-loss-drawdown-rate-collars.md),

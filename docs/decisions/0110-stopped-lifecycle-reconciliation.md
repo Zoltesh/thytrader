@@ -1,6 +1,6 @@
 # 0110: Stopped-book reconciliation and missing-candle protection
 
-- Status: Accepted
+- Status: Accepted — retained faults amended by [0149](0149-disproved-reconcile-faults-and-local-paper-orders.md).
 - Date: 2026-10-06
 - Amends: [0058](0058-protection-lifecycle-accounting.md) (stop versus flatten while data is missing)
 - Relates to: [0057](0057-atomic-fill-ledger-and-product-isolation.md),

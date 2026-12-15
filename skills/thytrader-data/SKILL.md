@@ -108,8 +108,8 @@ them (read-only; [ADR 0126](../../docs/decisions/0126-futures-instrument-catalog
 - An expired contract is refused. A watch retires automatically (disabled, no more ingest)
   after the day encoded in its id; its datasets stay in `data-catalog`.
 - Futures volume is in **contracts**, not base units; the dataset manifest says
-  `volume_unit: contracts`. Futures datasets are data only: strategies, backtests, paper and
-  live still accept spot products only.
+  `volume_unit: contracts`. The watch publishes candles. Research backtests, paper books, and the
+  runtime lane's acknowledged live start read futures strategies (`instrument.kind: future`).
 - Demo mode (no Coinbase credentials) has no futures listing, so `watch-add` refuses futures
   ids as not enabled.
 

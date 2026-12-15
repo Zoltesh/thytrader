@@ -164,7 +164,10 @@ HTTP contracts behind this CLI ([ADR 0082](../../docs/decisions/0082-strategy-ro
   `thytrader-operator funding` shows which hours exist. The run spec records
   `instrument_contract`, `margin` and `funding`; a new observation or funding hour is a new run.
   The derived buy-and-hold benchmark of a futures run is an unlevered long at the rate fees,
-  without per-contract fees or funding.
+  without per-contract fees or funding. Composed studies (`plan-study` and `submit-study`) cover
+  spot strategies only, so run futures research through `submit-backtest` or frozen campaigns.
+  `volume_fee_schedule` and `execution_stress.max_entry_volume_fraction` apply to spot runs only
+  and are rejected on futures runs.
 - Starting a backtest, study, or deployment **snapshots** the current definition automatically:
   canonical JSON addressed by `strategy_fingerprint` (`sha256:` + 64 hex), deduplicated. Results,
   studies, jobs, and bots record `strategy_id` plus that snapshot `strategy_fingerprint`, so they
@@ -216,17 +219,22 @@ assumptions. Full semantics: `docs/architecture/backtest-simulation.md`.
 - **Stops and targets on bar extremes.** On the fill candle only the stop can trigger (stop-first).
   From the next candle the take-profit rests. The stop is always checked first: a candle that
   touches both the stop and the take-profit is resolved as the stop (conservative; paper does the
-  same). Otherwise a touched take-profit fills at the target (maker). Stops fill as takers at the stop or the worse
-  gapped open; ATR trailing ratchets after the check. A matched `exits.signal_exit` rule (never
+  same). Otherwise a touched take-profit fills at the target (maker). Stops fill as takers with
+  `fixed_slippage_bps` at the executable stop price when non-gapped, or at the worse stressed open
+  when gapped. ATR trailing ratchets after the check. A matched `exits.signal_exit` rule (never
   on the fill candle) and the time exit sell at the close as takers, signal first.
-- **End of window.** Open inventory sells at the open of the `evaluation_end` candle; nothing else
-  happens on that candle.
-- **Costs.** Maker fee on resting entries/take-profits; taker fee plus `fixed_slippage_bps` on stop,
-  time, signal, and end exits. Optional `spread_bps` (default 0, max 1000) is a constant total spread
-  **stress**: taker exits cross half of it, stops trigger and positions mark on the stressed
-  bid/ask, maker fills stay at the limit. Compare the same strategy at 0 / 10 / 25 / 50 bps.
-- **Honesty.** Candles do not show queue position: a touched limit is assumed to fill fully.
-  Every summary lists `validity_limits` (`maker_touch_full_fill`, `stop_before_tp_same_bar`,
+- **End of window.** Open inventory sells at the open of the `evaluation_end` candle with taker
+  fee, slippage, and half the spread stress. Nothing else happens on that candle.
+- **Costs.** Maker fee on resting entries and take-profits. Taker fee plus `fixed_slippage_bps` on
+  stop, time, signal, and end exits. Optional `spread_bps` (default 0, max 1000) is a constant
+  total spread **stress**. Time, signal, and end exits cross half of it before slippage, stops
+  trigger and open gaps compare against the stressed bid/ask (non-gap stops fill at the executable
+  stop plus slippage), open positions mark on the stressed bid/ask, and maker fills stay at the
+  limit. Compare the same strategy at 0 / 10 / 25 / 50 bps.
+- **Honesty.** Candles do not show queue position, so a touched limit is assumed to fill fully
+  unless `execution_stress` is supplied. Every summary lists `validity_limits`
+  (`maker_touch_full_fill` by default, or `execution_stress` when explicit stress assumptions are
+  supplied, plus `stop_before_tp_same_bar`,
   `spot_short_synthetic` for shorts, and `signal_exit_at_close` when the strategy declares
   `exits.signal_exit`: the backtest prices the exit at the signal bar's own close, which paper and
   live can only approach by selling right after it, and `synthetic_no_trade_bars` when the
@@ -324,7 +332,8 @@ window per candidate: `axis_values`, `selected_window_count`, `in_sample_window_
 grid is visible, not only the selected path), and `full_window_count` /
 `full_window_total_net_pnl` (sweep candidates and cross-market legs: full-range windows, not an
 out-of-sample claim). `stitched_oos_equity.points` holds the stitched path thinned to at most 200
-marks (first, last, and each bucket's low and high); `point_count` is the full count and
+marks (first, last, and the worst percentage drawdown peak and trough retained ahead of each
+bucket's low and high). `point_count` is the full count and
 `stitched_oos_points_downsampled` says whether marks were dropped. `?detail=full` still returns
 `windows[]` and every stitched mark. No `show-snapshot` or `plan-study` calls are needed to read a
 WFO. Queued research jobs report
@@ -599,8 +608,10 @@ of the result (see "Where research runs"); poll it, do not resubmit. If the CLI 
 `Timed out after … waiting for the ThyTrader API`, the backtest may still be running: check
 `list-research-jobs` / `list-results` before submitting again, or re-run with `--async`
 ([ADR 0085](../../docs/decisions/0085-fast-research-ingest.md)).
-Required assumptions: `initial_quote_balance`, `maker_fee_rate`, `taker_fee_rate`,
-`fixed_slippage_bps`; optional `spread_bps` stress. Never send `engine_contract_version`.
+Required assumptions are `initial_quote_balance`, `maker_fee_rate`, `taker_fee_rate`, and
+`fixed_slippage_bps`. Optional inputs are `spread_bps`, `execution_stress`, spot-only
+`volume_fee_schedule`, and `futures` (required for futures backtests and campaign cases, refused
+for spot). Never send `engine_contract_version`.
 Decimal fields (these costs, study `oos_fraction`, and `parameter_axes[].values`) accept JSON
 numbers as well as strings: `"fixed_slippage_bps": 5` is the same request, the same request and
 execution fingerprints, and the same run as `"5"`. Numbers are read through their shortest decimal
@@ -624,12 +635,16 @@ for one with 110, only because the windows differed. Results whose `evaluation_s
 (including `spread_bps`), and `diagnostics` — the entry funnel
 `thytrader-backtest-diagnostics-v1` (`signals_matched`, `entries_rested`, `entries_filled`,
 `entries_expired`, `entries_repriced`, `entries_refused_at_fill`, `entries_unfilled_at_end`,
-`entries_size_capped`, `warmup_bars`, `skipped[{reason, count}]`, and `exit_reasons[{reason,
-count}]`: closed trades per exit reason (`stop_loss`, `take_profit`, `time_exit`, `signal`,
-`evaluation_end`), summing to the trade count; `null` on diagnostics recorded before ADR 0093).
-Use it to explain few or zero trades before changing rules: `signals_matched` equals
-`entries_rested` plus every skipped count. `entries_refused_at_fill` counts only fills that shared cash could no longer fund
-(multi-instrument books); a cash-capped single book always funds. `diagnostics` is `null` for
+`entries_size_capped`, `warmup_bars`, optional `no_trade_entries_waited` (active entry waits on
+zero-volume bars after latency, omitted when zero), optional `fee_tier_bars` (evaluation close
+counts per tier under `volume_fee_schedule`), `skipped[{reason, count}]`, and
+`exit_reasons[{reason, count}]` (closed trades per exit reason `stop_loss`, `take_profit`,
+`time_exit`, `signal`, `evaluation_end`, plus `liquidation` and `expiry` for futures, summing to
+the trade count, `null` on diagnostics recorded before ADR 0093). Use it to explain few or zero
+trades before changing rules. `signals_matched` equals `entries_rested` plus every skipped count.
+`entries_refused_at_fill` counts resting fills refused at match time when shared cash or remaining
+spot exposure room cannot fund the fill, when a pyramid add's parent closed, or when a futures
+partial fill under `execution_stress` floors below one contract. `diagnostics` is `null` for
 results published before ADR 0090. Re-running the same backtest records it; a request whose
 result predates the 2026-10-02 fill amendment (ADR 0083) re-simulates as a new result.
 
@@ -671,7 +686,8 @@ Demo or missing credentials set `suggestion_source=unavailable` — do **not** u
 `maker_fee_rate` / `taker_fee_rate` as research defaults, and do not invent a tier. The request must
 still include explicit rates; submitted runs fingerprint those values. They are modeled
 `CostAssumptions`, not observed Coinbase fills. Resting entries and take-profits use the **maker**
-rate; stop, time, and end-of-window exits use the **taker** rate. Paper deploy accepts optional `maker_fee_rate` / `taker_fee_rate`
+rate. Stop, signal, time, end-of-window, and futures liquidation or expiry exits use the **taker**
+rate. Paper deploy accepts optional `maker_fee_rate` / `taker_fee_rate`
 through `thytrader-runtime` ([ADR 0048](../../docs/decisions/0048-paper-deploy-fee-fields.md));
 omitted rates store the account's own rates, or the start is refused when they cannot be read
 ([ADR 0122](../../docs/decisions/0122-paper-fees-default-to-account-rates.md)). Paper fills
@@ -842,8 +858,9 @@ The CLI sends the credential automatically; calculation does not require `--conf
 An optional strategy field `entry.economic_guard: {minimum_net_target_return_fraction:
 "0.002"}` uses the same net maker-target calculation in backtest, paper and live.
 Absent means existing behavior and fingerprints remain unchanged. An enabled guard
-requires a target and sufficient net return after both maker fees; it records
-`NET_TARGET_BELOW_MINIMUM` without creating an order when refused. Live also requires
+requires a target and sufficient net return after both maker fees (plus both fixed per-contract
+fees on futures). Refused entries record `net_target_below_minimum` in backtest diagnostics and
+`NET_TARGET_BELOW_MINIMUM` in the runtime decision journal without creating an order. Live also requires
 a current fee profile (`ECONOMICS_FEE_UNAVAILABLE` otherwise). Paper uses its declared
 fee schedule. The guard does not bypass risk, venue sizing, or stop checks.
 Replacement entries recheck the guard. Live repricing carries the observed fee tier;
@@ -883,8 +900,10 @@ in the strategy's quote currency:
 - `accounting_residual`: net minus (before-fees PnL minus both fee totals).
 - `summary_net_pnl_delta`: canonical summary net PnL minus closed-trade net PnL.
 
-The simulator's Decimal64 arithmetic can leave tiny rounding differences; the last
-two fields disclose them rather than attributing them to fees. Summary `gross_profit`
+The simulator's Decimal64 arithmetic can leave small rounding differences, and perpetual futures
+runs include `total_funding` in closed-trade `net_pnl` while `fill_price_pnl_before_fees`,
+`entry_fees`, and `exit_fees` exclude funding. The last two fields disclose those differences
+separately from fees. Summary `gross_profit`
 and `gross_loss` group winning/losing **net** trade PnL and are not before-fee totals.
 
 `uv run thytrader-research show-result --result-fingerprint sha256:…` and

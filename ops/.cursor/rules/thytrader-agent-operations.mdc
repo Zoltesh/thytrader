@@ -10,10 +10,11 @@ Follow the skills of record (symlinked from this workspace):
 - `thytrader-operator` — read-only diagnostics
 - `thytrader-data` — watchlist, ingest, gap-fill with `--confirm`
 - `thytrader-research` — strategy create/save/import/clone/delete, backtests, composed studies with `--confirm`
-- `thytrader-runtime` — paper/live start/pause/resume/stop (single bots and `portfolio-*` for whole portfolios), fleet controls, twin links, on-demand `place-order`, and risk-policy publication with `--confirm` (live start, live resume, and live place-order also `--i-understand-live`)
+- `thytrader-runtime` — control bots and portfolios, manage settings and credentials, publish risk policy and place authorized orders. Follow the skill’s confirmation rules. Live starts, live resumes and live orders require `--i-understand-live`. Live futures starts also require `--i-understand-live-futures` and `--confirm`.
 - `thytrader-portfolio` — portfolios, sleeves, portfolio backtests, journal, and the manager loop (briefing, proposals) with `--confirm` (no deployment or order authority)
 - `thytrader-playbook` — sequence existing CLIs; `--confirm` forwarded; never live
 - `thytrader-memory` — journals, sentiment/pattern hooks, monitor, notify with `--confirm` (YOLO never covers this lane)
+- `thytrader-desk` — manage bounded agent desks. Paper is the default. Changes always need `--confirm`. Live creation needs a risk-policy reservation and `--i-understand-live`. Live resume requires the acknowledgement again.
 
 Run `uv run thytrader-*` from the repository root (parent of `ops/`).
 

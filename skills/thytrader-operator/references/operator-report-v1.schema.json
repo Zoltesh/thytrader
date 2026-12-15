@@ -7739,7 +7739,7 @@
     },
     "FuturesProductSummary": {
       "additionalProperties": false,
-      "description": "One Coinbase CFM futures contract from the read-only listing (ADR 0126).\n\n``orderable`` is always false: no lane can order, adopt or deploy a futures contract.\n``base_increment`` and ``base_min_size`` are in contracts; ``contract_size`` is the\n``underlying`` quantity per contract. ``underlying`` is the venue's\n``contract_root_unit`` (``BIP`` is BTC), never the id prefix. ``expires_at`` is null for\na perp, whose ``venue_expiry_at`` is a far-future sentinel; ``listed_expiry`` is the day\nin the id. Margin rates are fractions of notional; ``funding_rate`` is per\n``funding_interval_seconds`` (longs pay when positive). ``null`` means unlisted (unknown),\nnever zero.",
+      "description": "One Coinbase CFM futures contract from the read-only listing (ADR 0126).\n\n``orderable`` is always false in the catalog. Eligible contracts can trade through\na separately authorized, standalone futures strategy (ADR 0134).\n``base_increment`` and ``base_min_size`` are in contracts; ``contract_size`` is the\n``underlying`` quantity per contract. ``underlying`` is the venue's\n``contract_root_unit`` (``BIP`` is BTC), never the id prefix. ``expires_at`` is null for\na perp, whose ``venue_expiry_at`` is a far-future sentinel; ``listed_expiry`` is the day\nin the id. Margin rates are fractions of notional; ``funding_rate`` is per\n``funding_interval_seconds`` (longs pay when positive). ``null`` means unlisted (unknown),\nnever zero.",
       "properties": {
         "product_id": {
           "title": "Product Id",

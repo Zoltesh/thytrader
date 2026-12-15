@@ -7,7 +7,8 @@ description: >-
   open, close), and ThyTrader applies it to a fresh discretionary book under the caps and
   journals it. Desks are paper unless created live with --i-understand-live and reserved in the
   risk policy's desk_allocations. Use when the user asks to create, wake, schedule, pause,
-  score or review an agent desk, or to let a model trade. Mutations require --confirm. YOLO
+  update (harness, model, cadence, mandate, caps), score or review an agent desk, or to let a
+  model trade. Mutations require --confirm. YOLO
   never covers this lane. Never arms strategy bots or touches portfolios.
 ---
 
