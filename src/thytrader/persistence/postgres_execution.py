@@ -19,6 +19,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from thytrader.fleet_control.commands import confirmed_command
+from thytrader.persistence.postgres_deployment_overview import load_overview
 from thytrader.persistence.postgres_execution_batch import load_snapshots
 from thytrader.persistence.postgres_execution_rows import (
     _deployment_from_row,
@@ -325,6 +326,12 @@ class PostgresExecutionStore:
                     return await _snapshot(connection, _deployment_from_row(row))
         except SQLAlchemyError as error:
             raise ExecutionStoreError("Accounting evidence is unavailable.") from error
+
+    async def get_deployment_overview(
+        self, deployment_id: UUID
+    ) -> DeploymentSnapshot | DeploymentSummarySnapshot:
+        """Read bounded HTTP accounting in one repeatable snapshot."""
+        return await load_overview(self._engine, deployment_id)
 
     async def get_deployment_summary(self, deployment_id: UUID) -> DeploymentSummarySnapshot:
         """Load positions and overlays without historical orders or fills."""

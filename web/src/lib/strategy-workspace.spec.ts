@@ -297,8 +297,9 @@ describe('workspace formatting helpers', () => {
 			{ ledger: { trade_count: 6 } },
 			{ ledger: null }
 		] as unknown as Deployment[];
-		expect(paperEvidenceText(deployments)).toMatch(
-			/^Paper: 2 deployments of this strategy, 6 closed trades\./
+		expect(paperEvidenceText(deployments)).toContain('Closed trade total unavailable.');
+		expect(paperEvidenceText([deployments[0]!, deployments[0]!])).toMatch(
+			/^Paper: 2 deployments of this strategy, 12 closed trades\./
 		);
 	});
 });

@@ -168,6 +168,10 @@ or `bulk-delete-strategies --tag TAG --dry-run` followed by `--confirm`
 
 ## Strategy workspace
 
+The Live card shows the total closed trades across paper deployments only when all
+their summaries have ledgers. If the total is unavailable, open each bot's full
+history and check for outstanding orders before drawing conclusions.
+
 Every strategy has one workspace with four stages, **Build · Test · Run · Why**
 ([ADR 0080](../decisions/0080-per-strategy-workspace-build-test-run-why.md)). A bar at the top shows
 the name, market and Coinbase product id, clock, whether the saved definition is valid, and

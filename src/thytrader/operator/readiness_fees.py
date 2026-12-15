@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 from thytrader.decimal_text import canonical_decimal
 from thytrader.exchanges.read_errors import ExchangeReadError, ExchangeReadFailure
 from thytrader.market_data.instrument_ids import is_futures_product_id
-from thytrader.operator.readiness_account import _ZERO, _product_quote
+from thytrader.operator.readiness_account import _ZERO, _inventory_unresolved, _product_quote
 from thytrader.operator.readiness_models import (
     ReadinessFeeEvidence,
     ReadinessFeeGapRow,
@@ -18,8 +18,9 @@ from thytrader.operator.readiness_models import (
     ReadinessSeverity,
 )
 from thytrader.trading.ledger import effective_paper_fee_rates
-from thytrader.trading.lifecycle import occupies_running_slot
+from thytrader.trading.lifecycle import occupies_risk, occupies_running_slot
 from thytrader.trading.models import Deployment, DeploymentMode, DeploymentSnapshot
+from thytrader.trading.protection import working_order_count
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -283,12 +284,26 @@ async def _fee_evidence(
 def _paper_section(
     policy: ActiveRiskPolicy | None,
     deployments: Sequence[Deployment],
+    snapshots: Mapping[UUID, DeploymentSnapshot],
     warnings: list[str],
 ) -> ReadinessPaperSection | None:
     """Paper-book committed starting cash versus the policy's paper capital."""
     if policy is None:
         return None
-    paper = [item for item in deployments if item.mode is DeploymentMode.PAPER]
+    paper: list[Deployment] = []
+    for item in deployments:
+        if item.mode is not DeploymentMode.PAPER:
+            continue
+        snapshot = snapshots.get(item.id)
+        # A missing or unresolved read cannot prove that starting cash was released.
+        if snapshot is None:
+            paper.append(item)
+        elif (
+            occupies_risk(snapshot)
+            or working_order_count(snapshot.orders)
+            or _inventory_unresolved(snapshot)
+        ):
+            paper.append(snapshot.deployment)
     matching = [
         item
         for item in paper

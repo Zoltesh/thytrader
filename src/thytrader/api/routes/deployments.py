@@ -106,8 +106,8 @@ from thytrader.trading.models import (
     ExecutionStoreError,
     PositionSide,
     resolved_product_id,
-    summary_as_snapshot,
 )
+from thytrader.trading.overview import overview_snapshot, read_overview
 from thytrader.trading.store import ExecutionStore, InventoryAdoptionStore
 
 if TYPE_CHECKING:
@@ -293,7 +293,7 @@ async def list_deployments(
     bodies: list[DeploymentResponse] = []
     for item in page.deployments:
         try:
-            summary = await store.get_deployment_summary(item.id)
+            summary = await read_overview(store, item.id)
         except ExecutionStoreError as error:
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -359,7 +359,7 @@ async def get_deployment(
         )
         return await _with_book_marks(response, snapshot, journal, store)
     try:
-        summary = await store.get_deployment_summary(deployment_id)
+        summary = await read_overview(store, deployment_id)
     except ExecutionStoreError as error:
         code = (
             status.HTTP_404_NOT_FOUND
@@ -373,7 +373,7 @@ async def get_deployment(
         publication_store,
         extra_product_ids=extra,
     )
-    return await _with_book_marks(response, summary_as_snapshot(summary), journal, store)
+    return await _with_book_marks(response, overview_snapshot(summary), journal, store)
 
 
 async def _with_book_marks(
@@ -398,7 +398,7 @@ async def _with_book_marks(
         update={
             "positions": positions,
             "position": position,
-            "ledger": ledger_summary_response(ledger),
+            "ledger": ledger_summary_response(ledger) if response.ledger is not None else None,
         }
     )
 

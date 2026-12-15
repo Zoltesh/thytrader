@@ -1,5 +1,10 @@
 # Working entry checks
 
+When a summary shows `open_unverified`, inspect `book_totals.working_orders` and
+`show UUID --detail full`. A flat phase with an outstanding order cannot certify a
+settled book. A missing summary ledger can also mean a history exceeded the replay
+limit. Never convert a missing trade count into zero.
+
 On expiry the worker cancels the original limit and reconciles any late fills. A
 replacement uses the current maker price rounded to the product increment, the latest
 ATR and the smaller of the new size and the unfilled remainder. The worker rechecks

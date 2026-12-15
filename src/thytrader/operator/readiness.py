@@ -155,7 +155,7 @@ async def build_readiness_report(
         for aggregate in aggregates
     ]
     fee_evidence = await _fee_evidence(portfolio, snapshots, findings)
-    paper = _paper_section(policy, scoped, warnings)
+    paper = _paper_section(policy, scoped, snapshots, warnings)
     futures = await futures_section(
         futures_account,
         findings,

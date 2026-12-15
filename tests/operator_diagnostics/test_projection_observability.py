@@ -260,7 +260,7 @@ async def test_durable_unresolved_books_never_report_flat_or_complete(
     assert response.capital.reserved_buying_power is None
     assert response.capital.initial_equity == "10000"
     assert response.capital.performance_capital_quote == "1000000"
-    summary = await summary_response(await store.get_deployment_summary(snapshot.deployment.id))
+    summary = await summary_response(await store.get_deployment_overview(snapshot.deployment.id))
     assert summary.position_state == "open_unverified"
     assert summary.ledger is not None and summary.ledger.total_net_pnl is None
     diagnostics = _diagnostics(execution=store)

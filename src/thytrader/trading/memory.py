@@ -46,6 +46,7 @@ from thytrader.trading.models import (
     runtime_from_deployment,
     with_cancel_time,
 )
+from thytrader.trading.overview import MAX_SUMMARY_ROWS
 from thytrader.trading.pagination import (
     decode_cursor,
     decode_order_cursor,
@@ -244,6 +245,16 @@ class InMemoryExecutionStore:
     async def get_accounting_snapshot(self, deployment_id: UUID) -> DeploymentSnapshot:
         """Read all products' current economics from the authoritative in-memory store."""
         return await self.get_deployment(deployment_id)
+
+    async def get_deployment_overview(
+        self, deployment_id: UUID
+    ) -> DeploymentSnapshot | DeploymentSummarySnapshot:
+        """Match the per-history limits of the PostgreSQL overview."""
+        snapshot = await self.get_accounting_snapshot(deployment_id)
+        histories = (snapshot.fills, snapshot.orders, snapshot.intents, snapshot.funding)
+        if any(len(rows) > MAX_SUMMARY_ROWS for rows in histories):
+            return await self.get_deployment_summary(deployment_id)
+        return snapshot
 
     async def get_deployment_summary(self, deployment_id: UUID) -> DeploymentSummarySnapshot:
         """Load positions and overlays without historical orders or fills."""

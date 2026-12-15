@@ -1,6 +1,6 @@
 # 0153: Held-only daily-loss marks, per-book candle windows, per-send claims, unique lease holders and settled runtime state
 
-- Status: Accepted
+- Status: Accepted (HTTP summary behavior amended by [0157](0157-deployment-summary-accounting.md))
 - Date: 2026-10-29
 - Relates to: [0115](0115-durable-safety-alerts-and-supervision.md), [0129](0129-paper-futures-books-and-shared-collateral-risk.md),
   [0131](0131-execution-cycle-timing.md)
