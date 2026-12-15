@@ -1019,11 +1019,11 @@ def test_primary_flat_secondary_open_is_labeled_on_api() -> None:
     body = fetched.json()
     # ADR 0097: an open paper book is open and protected; the phase stays raw.
     assert (body["position_state"], body["exit_in_flight"]) == ("open_protected", False)
-    # Bounded summaries retain local position cover, but omit full economic evidence.
-    assert (summary.json()["position_state"], summary.json()["exit_in_flight"]) == (
-        "open_unverified",
-        False,
-    )
+    # ADR 0157: bounded history is enough to verify this secondary position.
+    assert summary.json()["ledger"] == body["ledger"]
+    assert summary.json()["orders"] == summary.json()["fills"] == []
+    assert summary.json()["position_state"] == "open_protected"
+    assert summary.json()["exit_in_flight"] is False
     for read in (body, summary.json()):
         assert read["positions"][0]["position_state"] == "open_protected"
         assert read["positions"][0]["exit_in_flight"] is False

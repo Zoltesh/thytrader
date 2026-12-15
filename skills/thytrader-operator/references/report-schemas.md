@@ -510,6 +510,11 @@ This report does not change canonical result bytes and is null for paper/live.
 
 ## Readiness preflight and venue reconciliation (ADR 0114)
 
+In `readiness.payload.paper`, `books` and `committed_starting_cash` exclude verified
+flat stopped books. Running, paused, exposed, working and uncertain books remain in
+scope. Other quotes are excluded from the sum and flagged. A verified retired book
+in another quote needs no conversion and causes no warning (ADR 0157).
+
 Futures (ADR 0127): `readiness.payload.futures` is `null` when no CFM mirror snapshot exists.
 An absent or empty mirror adds `FUTURES_ACCOUNT_UNKNOWN` (severity `unknown`) when managed
 live books or unknown stopped scope require observation; persisted duty findings remain.

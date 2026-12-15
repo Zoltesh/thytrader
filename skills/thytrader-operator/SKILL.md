@@ -118,6 +118,10 @@ For paper fee warnings, compare spot and futures books to their own fee schedule
 [report fields](references/report-schemas.md#paper-fees-and-backtest-comparisons) also
 distinguish average position count, time invested and multi-market benchmarks.
 
+Readiness releases paper starting cash only when a stopped book is verifiably
+settled. Check outstanding orders and unresolved inventory before treating that
+budget as free. Historical rows remain visible after release.
+
 For `readiness`, inspect inventory read `status`, separate `accounting_status`,
 `unresolved_deployment_ids`, and `partial_result_warnings` before reading remaining capacity.
 Successful full reads can still contain unprojected applied inventory or unpublished/unapplied

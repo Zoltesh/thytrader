@@ -18,7 +18,6 @@ from thytrader.research.jobs import (
     run_backtest_job,
 )
 from thytrader.research.studies import ResearchStudyPlan, StudyKind
-from thytrader.research.study_identity import plan_fingerprint
 from thytrader.research.study_summaries import summarize_research_study_plan
 
 _STRATEGY_ID = UUID("01985cf0-7b60-7000-8000-00000000abcd")
@@ -65,38 +64,6 @@ def test_in_memory_job_store_runs_backtest_to_completion() -> None:
         assert polled.result_fingerprint == "sha256:" + "d" * 64
 
     asyncio.run(_scenario())
-
-
-def test_plan_fingerprint_ignores_request_bounds_when_windows_match() -> None:
-    """Equivalent effective windows share one plan fingerprint."""
-    window = {
-        "label": "fold-0-oos",
-        "role": "out_of_sample",
-        "fold_index": 0,
-        "product_id": "DOGE-USD",
-        "timeframe": "4h",
-        "strategy_fingerprint": "sha256:" + "a" * 64,
-        "dataset_fingerprint": "sha256:" + "b" * 64,
-        "evaluation_start": "2026-01-01T00:00:00Z",
-        "evaluation_end": "2026-01-11T00:00:00Z",
-    }
-    first = ResearchStudyPlan.model_validate(
-        {
-            "kind": "walk_forward_optimization",
-            "request_fingerprint": "sha256:" + "1" * 64,
-            "plan_fingerprint": "sha256:" + ("0" * 64),
-            "timeframe": "4h",
-            "windows": [window],
-        }
-    )
-    second = first.model_copy(
-        update={
-            "request_fingerprint": "sha256:" + "2" * 64,
-            "plan_fingerprint": plan_fingerprint(first),
-        }
-    )
-    second = second.model_copy(update={"plan_fingerprint": plan_fingerprint(second)})
-    assert plan_fingerprint(first) == plan_fingerprint(second)
 
 
 def test_summarize_research_study_plan_omits_windows() -> None:

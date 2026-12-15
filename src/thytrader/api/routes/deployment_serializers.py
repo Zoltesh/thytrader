@@ -18,12 +18,13 @@ from thytrader.execution.service import resolved_deployment_timeframe
 from thytrader.fleet_control.models import SUMMARY_LEDGER_OMISSION
 from thytrader.trading.ledger import ledger_from_snapshot
 from thytrader.trading.models import (
+    DeploymentSummarySnapshot,
     RuntimePhase,
     resolved_product_id,
     snapshot_positions,
-    summary_as_snapshot,
     visible_instrument_runtimes,
 )
+from thytrader.trading.overview import overview_snapshot
 from thytrader.trading.protection import (
     book_exit_in_flight,
     book_position_state,
@@ -43,7 +44,6 @@ if TYPE_CHECKING:
     from thytrader.trading.models import (
         Deployment,
         DeploymentSnapshot,
-        DeploymentSummarySnapshot,
         Fill,
         InstrumentRuntime,
         Order,
@@ -196,13 +196,25 @@ async def snapshot_response(
 
 
 async def summary_response(
-    summary: DeploymentSummarySnapshot,
+    summary: DeploymentSummarySnapshot | DeploymentSnapshot,
     publication_store: StrategySnapshotStore | None = None,
     *,
     extra_product_ids: tuple[str, ...] = (),
 ) -> DeploymentResponse:
     """Serialize one deployment summary without historical orders or fills."""
-    snapshot = summary_as_snapshot(summary)
+    snapshot = overview_snapshot(summary)
+    if isinstance(summary, DeploymentSummarySnapshot):
+        totals = DeploymentBookTotalsResponse(
+            open_books=summary.book_totals.open_books,
+            working_orders=summary.book_totals.working_orders,
+            fill_count=summary.book_totals.fill_count,
+        )
+    else:
+        totals = DeploymentBookTotalsResponse(
+            open_books=len(snapshot_positions(summary)),
+            working_orders=working_order_count(summary.orders),
+            fill_count=len(summary.fills),
+        )
     if publication_store is None:
         timeframe = summary.deployment.timeframe
     else:
@@ -220,17 +232,13 @@ async def summary_response(
             "instrument_runtimes": _runtime_collection(
                 snapshot, extra_product_ids=extra_product_ids
             ),
-            "book_totals": DeploymentBookTotalsResponse(
-                open_books=summary.book_totals.open_books,
-                working_orders=summary.book_totals.working_orders,
-                fill_count=summary.book_totals.fill_count,
-            ),
+            "book_totals": totals,
             "detail": "summary",
             "historical_orders_included": False,
             "historical_fills_included": False,
             "ledger_omission": SUMMARY_LEDGER_OMISSION,
             "capital": _accounting_capital_response(response.capital, ledger),
-            "ledger": ledger_summary_response(ledger),
+            "ledger": ledger_summary_response(ledger) if snapshot.accounting_complete else None,
             "orders": (),
             "fills": (),
         }

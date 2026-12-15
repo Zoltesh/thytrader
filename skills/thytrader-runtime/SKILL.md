@@ -907,6 +907,13 @@ strategy bots: only `--allocation` turns the strategy side into an allowlist.
 The allocations and desk allocations together may not sum above `--paper-capital-quote`. Omit `--allocation`
 unless the user wants exactly that live restriction.
 
+For list and summary reads, `ledger.trade_count` counts completed trades. A null
+`ledger` means the count is unavailable. Use `show UUID --detail full` to examine
+the history. The limit is 1,000 rows per history of intents, orders, fills and funding
+([ADR 0157](../../docs/decisions/0157-deployment-summary-accounting.md)). A working
+order beside an apparently flat book also prevents verification. See
+[working entry checks](references/working-entries.md).
+
 `list` and summary `show` return `positions[]`, `instrument_runtimes[]`, and aggregate
 `book_totals`. They do **not** include historical `orders`/`fills`. Summary `show` sets
 `ledger_omission` to say so. `show --detail full` includes those collections; otherwise read

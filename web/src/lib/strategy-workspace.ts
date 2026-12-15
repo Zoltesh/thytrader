@@ -373,12 +373,14 @@ export function paperEvidenceText(paperDeployments: readonly Deployment[]): stri
 	if (paperDeployments.length === 0) {
 		return `No paper deployment of this strategy. ${PAPER_NOT_QUALIFYING_NOTE}`;
 	}
-	const trades = paperDeployments.reduce(
-		(sum, deployment) => sum + (deployment.ledger?.trade_count ?? 0),
-		0
-	);
 	const count = paperDeployments.length;
-	return `Paper: ${count} deployment${count === 1 ? '' : 's'} of this strategy, ${trades} closed trade${trades === 1 ? '' : 's'}. ${PAPER_NOT_QUALIFYING_NOTE}`;
+	const books = `Paper: ${count} deployment${count === 1 ? '' : 's'} of this strategy`;
+	let trades = 0;
+	for (const { ledger } of paperDeployments) {
+		if (!ledger) return `${books}. Closed trade total unavailable. ${PAPER_NOT_QUALIFYING_NOTE}`;
+		trades += ledger.trade_count;
+	}
+	return `${books}, ${trades} closed trade${trades === 1 ? '' : 's'}. ${PAPER_NOT_QUALIFYING_NOTE}`;
 }
 
 export type SignalExplanation = {

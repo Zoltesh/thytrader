@@ -365,6 +365,46 @@ def test_submit_study_composes_child_backtests() -> None:
         assert missing.status_code == 404
 
 
+def test_submissions_reuse_only_equivalent_execution_assumptions() -> None:
+    """The durable job, planner and catalog agree even for a repeated fee sensitivity."""
+    client, _, submitter = _client()
+    route = "/api/v1/research/studies"
+    with client:
+        base = _holdout_body(_publish_reference(client))
+        cheaper = {**base, "maker_fee_rate": "0.0005"}
+        stressed = {**cheaper, "execution_stress": {"entry_latency_bars": 1}}
+        plans = []
+        studies = []
+        for payload in (base, cheaper, stressed, cheaper):
+            plan = client.post(f"{route}/plan", json=payload)
+            assert plan.status_code == 200, plan.text
+            plans.append(plan.json()["plan_fingerprint"])
+            response = client.post(route, json=payload)
+            assert response.status_code == 201, response.text
+            body = response.json()
+            assert body["request_fingerprint"] == plan.json()["request_fingerprint"]
+            studies.append(body["study_fingerprint"])
+        assert len(set(studies)) == len(set(plans)) == 3
+        assert studies[1] == studies[3]
+        assert submitter.calls == 6
+        rows = client.get(route).json()["studies"]
+        assert {row["plan_fingerprint"] for row in rows} == set(plans)
+        jobs = client.get("/api/v1/research/jobs", params={"strategy_id": str(base["strategy_id"])})
+        assert {job["plan_fingerprint"] for job in jobs.json()["jobs"]} == set(plans)
+
+
+def test_invalid_shared_costs_are_rejected_before_study_lookup() -> None:
+    """An invalid base rate cannot use the cached result of a valid request."""
+    client, _, submitter = _client()
+    with client:
+        base = _holdout_body(_publish_reference(client))
+        bad = {**base, "maker_fee_rate": "0.15"}
+        for path in ("/api/v1/research/studies/plan", "/api/v1/research/studies"):
+            response = client.post(path, json=bad)
+            assert response.status_code == 422, response.text
+        assert submitter.calls == 0
+
+
 def test_plan_study_rejects_an_evaluation_window_that_cannot_fold() -> None:
     """A walk-forward request that cannot form one fold is a caller error."""
     client, _, _ = _client()

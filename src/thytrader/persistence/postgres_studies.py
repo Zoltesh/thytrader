@@ -79,7 +79,16 @@ class PostgresResearchStudyCatalog:
                 canonical_study=canonical_study,
                 published_at=summary.published_at,
             )
-            .on_conflict_do_nothing()
+            # Older releases indexed studies by window schedule alone. Only move
+            # the lookup key if recomputation reproduced the exact same evidence.
+            .on_conflict_do_update(
+                index_elements=[published_research_studies.c.study_fingerprint],
+                set_={"plan_fingerprint": summary.plan_fingerprint},
+                where=(
+                    (published_research_studies.c.canonical_study == canonical_study)
+                    & (published_research_studies.c.plan_fingerprint != summary.plan_fingerprint)
+                ),
+            )
         )
         members = insert(research_study_strategies).from_select(
             ["study_fingerprint", "strategy_id"],

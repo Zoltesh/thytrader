@@ -748,9 +748,17 @@ def test_studies_are_listed_for_every_member_strategy_and_deleted_with_any_of_th
                 window_count=2,
             )
             await catalog.persist(summary, canonical)
+            new_plan = "sha256:" + uuid4().hex + uuid4().hex
+            refreshed = summary.model_copy(
+                update={"plan_fingerprint": new_plan, "published_at": _NOW + timedelta(days=1)}
+            )
+            await catalog.persist(refreshed, canonical)
+            assert await catalog.find_by_plan_fingerprint(study) is None
+            assert await catalog.find_by_plan_fingerprint(new_plan) == canonical
             for member in (first, second):
                 rows = await catalog.list_summaries(strategy_id=member.strategy_id)
                 assert [row.study_fingerprint for row in rows] == [study]
+                assert rows[0].published_at == _NOW
             async with engine.connect() as connection:
                 owner = (
                     await connection.execute(

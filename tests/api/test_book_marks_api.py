@@ -436,7 +436,7 @@ def test_runtime_ledger_uses_each_open_books_journaled_mark(
     assert response.status_code == 200, response.text
     body: JsonBody = response.json()
     ledger = body["ledger"]
-    complete_accounting = coverage == "complete" and detail == "full"
+    complete_accounting = coverage == "complete"
     assert ledger["mark_complete"] is complete_accounting
     if complete_accounting:
         assert Decimal(ledger["marked_exposure"]) == Decimal("105")

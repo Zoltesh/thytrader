@@ -158,6 +158,12 @@ class InMemoryResearchStudyCatalog:
             raise StudyCatalogIntegrityError(
                 "Published research study content failed integrity verification."
             )
+        if stored_summary.plan_fingerprint != summary.plan_fingerprint:
+            # Reindex a verified legacy document without counting a second study.
+            stored_summary = stored_summary.model_copy(
+                update={"plan_fingerprint": summary.plan_fingerprint}
+            )
+            self._rows[summary.study_fingerprint] = (stored_summary, stored_canonical)
         return stored_summary
 
     async def load(self, study_fingerprint: str) -> str:

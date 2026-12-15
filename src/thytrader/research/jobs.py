@@ -26,7 +26,6 @@ from thytrader.backtest.submission import (
 )
 from thytrader.research.dataset_binding import BoundDataset
 from thytrader.research.studies import ResearchStudyError, ResearchStudyRequest, StudyFailedPhase
-from thytrader.research.study_identity import plan_fingerprint
 from thytrader.research.study_planning import StudyBudgetError, StudyPlanningError
 
 if TYPE_CHECKING:
@@ -645,13 +644,11 @@ async def run_study_job(
             ),
             cancel_check=lambda: store.is_cancel_requested(job_id),
         )
-        plan_fp = plan_fingerprint(
-            await service.plan(request),
-        )
+        plan = await service.plan(request)
         await store.mark_completed_study(
             job_id,
             study_fingerprint=study.study_fingerprint,
-            plan_fingerprint=plan_fp,
+            plan_fingerprint=plan.plan_fingerprint,
         )
     except ResearchJobLeaseLostError:
         raise
