@@ -48,7 +48,7 @@ ADR 0083 defines its semantics. A future semantic change needs a superseding ADR
 identity string so earlier fingerprints never acquire new meaning.
 """
 
-SIMULATION_SEMANTICS: Final = "2026-12-14"
+SIMULATION_SEMANTICS: Final = "2026-12-15"
 """Date of the latest amendment to the unified model's simulated fills (ADR 0083).
 
 Part of the submission dedupe key only, so a request made after an amendment re-simulates
@@ -327,6 +327,12 @@ class CostAssumptions(_FrozenModel):
             and self.execution_stress.max_entry_volume_fraction is not None
         ):
             raise ValueError("max_entry_volume_fraction requires spot base volume")
+        if (
+            self.fee_per_contract is not None
+            and self.execution_stress is not None
+            and self.execution_stress.spot_product_rules is not None
+        ):
+            raise ValueError("spot_product_rules applies to spot runs only")
         if self.volume_fee_schedule is not None:
             if self.fee_per_contract is not None:
                 raise ValueError("volume_fee_schedule applies to spot runs only")
@@ -420,6 +426,9 @@ class ResearchRunSpecification(_FrozenModel):
             and self.costs.execution_stress.max_entry_volume_fraction is not None
         ):
             raise ValueError("max_entry_volume_fraction requires spot base volume")
+        stress = self.costs.execution_stress
+        if contract is not None and stress is not None and stress.spot_product_rules is not None:
+            raise ValueError("spot_product_rules applies to spot runs only")
         if contract is not None and self.costs.volume_fee_schedule is not None:
             raise ValueError("volume_fee_schedule applies to spot runs only")
         if contract is None and self.costs.fee_per_contract is not None:

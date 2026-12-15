@@ -13,6 +13,7 @@ from hashlib import sha256
 import json
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
+from thytrader.backtest.kernel_state import BacktestSimulationError
 from thytrader.backtest.models import backtest_result_fingerprint
 from thytrader.backtest.service import evaluate_and_publish_backtest
 from thytrader.backtest.submission_bindings import (
@@ -224,7 +225,7 @@ class StoreBacktestSubmitter:
             )
         except BacktestSubmissionRejectedError:
             raise
-        except StrategyDatasetMismatchError as error:
+        except (StrategyDatasetMismatchError, BacktestSimulationError) as error:
             raise BacktestSubmissionRejectedError(str(error)) from error
         except Exception as error:
             raise BacktestSubmissionError("Backtest submission is unavailable.") from error

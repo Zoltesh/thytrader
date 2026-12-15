@@ -20,8 +20,24 @@ from thytrader.strategies.models import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from thytrader.evaluation.models import AdditionalInstrumentDataset
+    from thytrader.evaluation.stress import ExecutionStress
     from thytrader.strategies.models import StrategyDefinition
+
+
+def require_spot_coverage(stress: ExecutionStress | None, products: Iterable[str]) -> None:
+    """Reject an incomplete catalog before planning windows or publishing a run."""
+    if stress is None or stress.spot_product_rules is None:
+        return
+    missing = sorted(
+        set(products).difference(rule.product_id for rule in stress.spot_product_rules)
+    )
+    if missing:
+        raise BacktestSubmissionRejectedError(
+            f"spot_product_rules must cover all traded products, missing {', '.join(missing)}."
+        )
 
 
 def _reference_bindings_match(

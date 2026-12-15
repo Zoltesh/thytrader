@@ -1,6 +1,6 @@
 # 0083: One unified backtest model — no versioned engines
 
-- Status: Accepted — amended by [0154](0154-execution-parity-and-fee-replay.md)
+- Status: Accepted — amended by [0154](0154-execution-parity-and-fee-replay.md) and [0159](0159-spot-order-feasibility.md)
 - Date: 2026-09-30
 - Supersedes in part: [0007](0007-immutable-research-run-specifications.md) (the
   `engine_contract_version`, `broker`, and `bar_execution` run-spec fields),

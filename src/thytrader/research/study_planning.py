@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from thytrader.backtest.submission import BacktestSubmissionRequest
+from thytrader.backtest.submission import BacktestSubmissionRejectedError, BacktestSubmissionRequest
+from thytrader.backtest.submission_bindings import require_spot_coverage
 from thytrader.evaluation.models import EvaluationWindow
 from thytrader.market_data.models import DatasetTimeframe, parse_candle_interval
 from thytrader.research.parameter_sweep import derive_parameter_candidates
@@ -70,6 +71,10 @@ def plan_study(
     if not windows:
         raise StudyPlanningError("The evaluation window cannot form any study child windows.")
     _require_window_budget(len(windows), budget)
+    try:
+        require_spot_coverage(request.execution_stress, (window.product_id for window in windows))
+    except BacktestSubmissionRejectedError as error:
+        raise StudyPlanningError(str(error)) from error
     warnings.extend(_sync_budget_warnings(request, len(windows)))
     plan = ResearchStudyPlan(
         kind=request.kind,

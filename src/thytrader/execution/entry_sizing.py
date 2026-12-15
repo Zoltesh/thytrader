@@ -39,6 +39,7 @@ from thytrader.trading.sizing import (
     size_entry_or_skip,
     size_pyramid_add_or_skip,
 )
+from thytrader.trading.spot_sizing import spot_size_skip
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -176,14 +177,18 @@ def _within_strategy_budget(
     quantity = quantize_to_increment(
         max(room, Decimal(0)) / sized.entry_price, product.base_increment
     )
-    notional = quantity * sized.entry_price
-    if notional < Decimal(strategy.sizing.min_quote_notional):
-        return EntrySkipReason.NOTIONAL_BELOW_MINIMUM
-    if quantity < product.base_min_size:
-        return EntrySkipReason.QUANTITY_BELOW_VENUE_MINIMUM
-    if notional < product.quote_min_size:
-        return EntrySkipReason.NOTIONAL_BELOW_VENUE_MINIMUM
-    return replace(sized, quantity=quantity, notional=notional)
+    skip = spot_size_skip(
+        quantity=quantity,
+        entry_price=sized.entry_price,
+        stop_price=sized.stop_price,
+        target_price=sized.target_price,
+        side=PositionSide(strategy.entry.side),
+        product=product,
+        minimum=Decimal(strategy.sizing.min_quote_notional),
+    )
+    if skip is not None:
+        return skip
+    return replace(sized, quantity=quantity, notional=quantity * sized.entry_price)
 
 
 def _runtime_for_admitted_entry(

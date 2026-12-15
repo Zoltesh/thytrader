@@ -151,7 +151,9 @@ show as chips under each name. Click one to filter by it.
 From the library you can do the following.
 
 - **Create** a strategy from a template on any Coinbase spot **Market** (such as `BTC-USDC` or
-  `BTC-USD`) and **Clock**. Both stay editable later in Build.
+  `BTC-USD`) and **Clock**. Both stay editable later in Build. New spot templates start at a
+  minimum order value of one quote unit. Saved strategies keep their own minimum. A signal can
+  still skip if a half fill at the protective limit would be too small to exit.
 - **Clone** a strategy into a new one.
 - **Import** a strategy definition JSON as a new strategy. Older exports with `version` or
   `status` keys still import, and those keys are ignored.

@@ -16,6 +16,7 @@ from thytrader.trading.economics import target_guard_allows
 from thytrader.trading.futures_sizing import ContractSizingLimits, size_contracts
 from thytrader.trading.geometry import EntryLevels, EntrySkipReason, entry_levels
 from thytrader.trading.models import PositionSide
+from thytrader.trading.spot_sizing import spot_size_skip
 
 if TYPE_CHECKING:
     from thytrader.market_data.models import MarketProduct
@@ -194,14 +195,19 @@ def _bounded_order(
         fee_adjusted_cash,
     )
     notional = min(risk_quantity * entry_price, maximum_notional)
-    if notional < Decimal(strategy.sizing.min_quote_notional):
-        return EntrySkipReason.NOTIONAL_BELOW_MINIMUM
     quantity = quantize_to_increment(notional / entry_price, product.base_increment)
-    if quantity < product.base_min_size:
-        return EntrySkipReason.QUANTITY_BELOW_VENUE_MINIMUM
+    skip = spot_size_skip(
+        quantity=quantity,
+        entry_price=entry_price,
+        stop_price=levels.stop_price,
+        target_price=levels.target_price,
+        side=side,
+        product=product,
+        minimum=Decimal(strategy.sizing.min_quote_notional),
+    )
+    if skip is not None:
+        return skip
     notional = quantity * entry_price
-    if notional < product.quote_min_size:
-        return EntrySkipReason.NOTIONAL_BELOW_VENUE_MINIMUM
     if side is PositionSide.LONG and notional > cash:
         return EntrySkipReason.INSUFFICIENT_CASH
     return SizedEntry(

@@ -145,6 +145,7 @@ export type ValidityLimitCode =
 	| 'signal_exit_at_close'
 	| 'synthetic_no_trade_bars'
 	| 'execution_stress'
+	| 'fixed_spot_product_rules'
 	| 'futures_constant_margin'
 	| 'futures_conservative_liquidation'
 	| 'futures_shared_usdc_collateral'
@@ -152,6 +153,8 @@ export type ValidityLimitCode =
 	| 'futures_funding_at_bar_close';
 
 const VALIDITY_LIMIT_TEXT: Record<ValidityLimitCode, string> = {
+	fixed_spot_product_rules:
+		'Fixed spot increments and minimums apply throughout the window, including a half-fill exit check.',
 	execution_stress:
 		'Deterministic candle-based maker penetration, partial entry/remainder cancellation and activation latency; no observed queue position.',
 	signal_exit_at_close: 'Signal exits are simulated at the completed bar close.',

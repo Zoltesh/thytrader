@@ -181,7 +181,10 @@ def backtest_model_description() -> BacktestModelDescription:
                     "A touched limit is assumed to fill completely. Real resting orders can "
                     "miss or partially fill when the price only touches them. Optional "
                     "execution_stress models latency, maker penetration, partial entry fills "
-                    "and a per-order share of spot bar volume. The remainder is canceled."
+                    "and a per-order share of spot bar volume. The remainder is canceled. "
+                    "Optional spot_product_rules pin increments and minimums for the window "
+                    "and check whether a half fill can exit. Without them, spot sizes are "
+                    "continuous."
                 ),
             ),
             BacktestModelAssumption(

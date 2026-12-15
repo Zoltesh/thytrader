@@ -178,7 +178,7 @@ def _open(product: str = "BTC-USD", fraction: str = "0.1", **changes: object) ->
         "side": "long",
         "size_fraction": fraction,
         "entry": "market",
-        "stop_price": "1",
+        "stop_price": "40000",
         "take_profit_price": "100000000",
         **changes,
     }

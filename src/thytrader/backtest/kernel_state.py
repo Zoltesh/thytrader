@@ -31,7 +31,7 @@ if TYPE_CHECKING:
     from thytrader.backtest.volume_fees import RollingFees
     from thytrader.evaluation.stress import ExecutionStress
     from thytrader.evaluation.trace import SignalTraceRecord
-    from thytrader.market_data.models import Candle
+    from thytrader.market_data.models import Candle, MarketProduct
     from thytrader.trading.geometry import EntrySkipReason
 
 
@@ -155,6 +155,7 @@ class _Book:
     pending: _PendingEntry | None = None
     position: _Position | None = None
     cooldown_bars: int = 0
+    spot_product: MarketProduct | None = None
 
     @property
     def is_open(self) -> bool:

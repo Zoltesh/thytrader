@@ -1,6 +1,6 @@
 # 0154. Executable orders, shared spot exposure and replay of rolling fee tiers
 
-- Status: Accepted
+- Status: Accepted — amended by [0159](0159-spot-order-feasibility.md)
 - Date: 2026-12-14
 - Amends [0083](0083-unified-backtest-model.md), [0088](0088-portfolio-model-and-portfolio-backtest.md)
   and [0095](0095-sparse-markets-no-trade-bars-listing-floors.md).

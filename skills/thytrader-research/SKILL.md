@@ -879,6 +879,13 @@ and cancels the remainder. Spot requests can add a `volume_fee_schedule` so plac
 rates follow a rolling 30-day volume history. Use the base rates for a fixed-cost
 comparison. These are recorded simulation inputs.
 
+New spot templates use a one-unit quote floor. Saved documents retain their own minimum.
+For small balances, supply `execution_stress.spot_product_rules` from a recorded product
+catalog. Follow the [cost example](references/execution-costs.md#spot-venue-minimums).
+Check for `fixed_spot_product_rules` in `validity_limits` and
+`exit_below_venue_minimum` in skipped entries. Without pinned rules the simulator does
+not enforce spot venue minimums or round quantities to lots.
+
 Default result summary reads and `export-results` verify publication/source digests
 inside PostgreSQL without loading trade/equity arrays or historical Parquet.
 `verification_scope: publication` explicitly distinguishes this from `detail=full`

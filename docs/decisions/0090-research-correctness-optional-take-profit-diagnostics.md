@@ -1,6 +1,6 @@
 # 0090: Optional take-profit, named entry skips, backtest diagnostics, account-rate fees, HTTP signal trace
 
-- Status: Accepted — amended by [0093](0093-signal-based-exits.md); its pinned fee-schedule
+- Status: Accepted — amended by [0093](0093-signal-based-exits.md) and [0159](0159-spot-order-feasibility.md). Its pinned fee-schedule
   context superseded by [0144](0144-fee-tiers-from-coinbase.md)
 - Date: 2026-10-02
 - Amends: [0036](0036-phase-13-live-extras.md) (live protection is an OCO **or**, without a

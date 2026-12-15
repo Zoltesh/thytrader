@@ -2,12 +2,14 @@
 
 Counts wait bars on a resting entry, cancels it once the wait expires, and either
 abandons it or rests a replacement post-only order for the remaining quantity after
-re-sizing and risk re-admission, keeping the stop and target geometry legal.
+re-sizing and risk re-admission, keeping the stop and target geometry legal. A spot
+remainder of a partly filled entry keeps its retained stop and never risks more at it
+than the unfilled part of the order it replaces did.
 """
 
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal, localcontext
 from typing import TYPE_CHECKING
 
 from thytrader.execution.attached import remaining_quantity
@@ -34,7 +36,7 @@ from thytrader.execution.runtime_ops import (
 from thytrader.execution.submit import order_left_nothing_working, submit_intent
 from thytrader.market_data.instrument_ids import is_futures_product_id
 from thytrader.risk.models import RiskDecision, compiled_default_risk_policy, pauses_risk_increasing
-from thytrader.trading.fill_ledger import applied_fill_quantity
+from thytrader.trading.fill_ledger import applied_fill_quantity, creation_order
 from thytrader.trading.geometry import EntrySkipReason
 from thytrader.trading.ids import utc_now
 from thytrader.trading.lifecycle import can_reprice_risk_up
@@ -47,9 +49,11 @@ from thytrader.trading.models import (
     OrderStatus,
     PositionSide,
     RuntimePhase,
+    resolved_product_id,
     with_runtime,
 )
 from thytrader.trading.sizing import quantize_to_increment
+from thytrader.trading.spot_sizing import spot_size_skip
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -209,11 +213,25 @@ async def _reprice_entry(
     # Price, size, risk admission and submission must describe the same order.
     # A cancel can race a partial fill. Never increase the unfilled remainder.
     entry_price = sized.entry_price
-    remaining_qty = quantize_to_increment(
-        min(remaining_qty, sized.quantity), product.base_increment
-    )
-    notional = entry_price * remaining_qty
     stop_price, target_price = sized.stop_price, sized.target_price
+    bounded_qty = _bounded_remainder(
+        snapshot,
+        prior=prior,
+        quantity=min(remaining_qty, sized.quantity),
+        entry_price=entry_price,
+        stop_price=stop_price,
+        target_price=target_price,
+        side=side,
+        product=product,
+        minimum=Decimal(strategy.sizing.min_quote_notional),
+    )
+    if isinstance(bounded_qty, EntrySkipReason):
+        note_entry_skip(bounded_qty)
+        return await _abandon_reprice(
+            snapshot, store=store, strategy=strategy, is_pyramid=is_pyramid
+        )
+    remaining_qty = bounded_qty
+    notional = entry_price * remaining_qty
     if (
         remaining_qty <= 0
         or remaining_qty < product.base_min_size
@@ -292,6 +310,119 @@ async def _reprice_entry(
             product_id=product.product_id,
         ),
     )
+
+
+def _bounded_remainder(
+    snapshot: DeploymentSnapshot,
+    *,
+    prior: Order,
+    quantity: Decimal,
+    entry_price: Decimal,
+    stop_price: Decimal,
+    target_price: Decimal | None,
+    side: PositionSide,
+    product: MarketProduct,
+    minimum: Decimal,
+) -> Decimal | EntrySkipReason:
+    """Clamp a replacement to its final venue quantity, or name why spot cannot rest it.
+
+    Futures keep their own contract sizing and are only quantized here.
+    """
+    if is_futures_product_id(product.product_id):
+        return quantize_to_increment(quantity, product.base_increment)
+    chain = _partial_entry_chain(snapshot, prior) if snapshot.position is not None else []
+    if chain:
+        capped = _retained_stop_quantity(
+            chain, entry_price=entry_price, stop_price=stop_price, side=side
+        )
+        if isinstance(capped, EntrySkipReason):
+            return capped
+        quantity = min(quantity, capped)
+    quantity = quantize_to_increment(quantity, product.base_increment)
+    skip = spot_size_skip(
+        quantity=quantity,
+        entry_price=entry_price,
+        stop_price=stop_price,
+        target_price=target_price,
+        side=side,
+        product=product,
+        minimum=minimum,
+    )
+    return quantity if skip is None else skip
+
+
+def _partial_entry_chain(snapshot: DeploymentSnapshot, prior: Order) -> list[Order]:
+    """Return cancelled same-market replacements from the first partial onward.
+
+    A remainder beside its own partial is stored as an add. An intent on a candle that
+    *started* after the previous cancellation cannot be that order's replacement.
+    Without this evidence, an add beside an abandoned partial is treated conservatively.
+    """
+    market = resolved_product_id(prior.product_id, snapshot.deployment)
+    earlier = sorted(
+        (
+            order
+            for order in snapshot.orders
+            if order.parent_order_id is None
+            and resolved_product_id(order.product_id, snapshot.deployment) == market
+            and order.side is prior.side
+            and order.kind in {OrderKind.POST_ONLY_LIMIT, OrderKind.MARKETABLE}
+            and creation_order(order) < creation_order(prior)
+        ),
+        key=creation_order,
+        reverse=True,
+    )
+    starts = {intent.id: intent.candle_starts_at for intent in snapshot.intents}
+    chain = [prior]
+    for order in earlier:
+        # A later failed read can mark a cancelled order UNKNOWN, retaining its cancel time.
+        canceled = order.status is OrderStatus.CANCELED or order.canceled_at is not None
+        if not chain[-1].pyramid_add or not canceled:
+            break
+        start = starts.get(chain[-1].intent_id)
+        if order.canceled_at is not None and start is not None and order.canceled_at <= start:
+            break
+        chain.append(order)
+    chain.reverse()
+    for index, order in enumerate(chain):
+        if order.filled_quantity > 0:
+            return chain[index:]
+    return []
+
+
+def _retained_stop_quantity(
+    chain: list[Order], *, entry_price: Decimal, stop_price: Decimal, side: PositionSide
+) -> Decimal | EntrySkipReason:
+    """Carry the tightest remaining price risk through a sequence of partial fills.
+
+    A trailed stop can shrink an earlier allowance. Apply that smaller budget to the
+    next order without invalidating a previous placement made at a different stop.
+    """
+    sign = Decimal(1) if side is PositionSide.LONG else Decimal(-1)
+    with localcontext() as context:
+        context.prec = 64
+        context.rounding = ROUND_DOWN
+        distance = (entry_price - stop_price) * sign
+        if distance <= 0:
+            return EntrySkipReason.STOP_DISTANCE_NOT_POSITIVE
+        budget: Decimal | None = None
+        previous: Order | None = None
+        for order in chain:
+            if previous is not None and order.quantity > remaining_quantity(previous):
+                return EntrySkipReason.REPRICE_REMAINDER_UNCERTAIN
+            if order.price is None or (order.price - stop_price) * sign <= 0:
+                return EntrySkipReason.STOP_DISTANCE_NOT_POSITIVE
+            risk = (order.price - stop_price) * sign
+            allowance = remaining_quantity(order) * risk
+            if budget is not None:
+                allowance = min(allowance, budget - order.filled_quantity * risk)
+            if allowance <= 0:
+                return EntrySkipReason.REPRICE_REMAINDER_UNCERTAIN
+            budget = allowance
+            previous = order
+        if budget is None:
+            return EntrySkipReason.REPRICE_REMAINDER_UNCERTAIN
+        return budget / distance
 
 
 async def _abandon_reprice(

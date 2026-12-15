@@ -517,6 +517,20 @@ resumes put them in each sleeve's outcome `message`.
   operator `risk` report's `payload.start_safeguards` lists both flags explicitly (all `false`
   means every start check only warns). Never turn one on without the user.
 
+## Spot size checks
+
+New spot templates use a one-unit quote floor. Existing documents keep their configured
+minimum. After rounding down and applying caps, the entry must meet the strategy and
+venue minimums. Half the quantity, rounded down to lots with a one-lot floor, must meet
+venue minimums at the lowest of the entry, stop, buffered limit and target. A smaller partial
+or gap can still strand inventory. `EXIT_BELOW_VENUE_MINIMUM` means a proposed order
+failed that test. Do not raise risk to clear it. Keep monitoring any filled position.
+
+Repricing after a partial fill keeps the existing stop and limits the replacement to the
+unfilled price risk. If a late fill invalidates an earlier quantity or risk allowance,
+`REPRICE_REMAINDER_UNCERTAIN` abandons the remainder. Inspect orders and fills before
+treating a missing replacement as a failure. These checks never block exits.
+
 ## Working entries (paper and live)
 
 An entry rests as a post-only maker limit for up to `execution.max_entry_wait_bars`; then it is

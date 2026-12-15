@@ -147,7 +147,7 @@ def _draft(
         sizing=RiskFractionSizing(
             kind="risk_fraction",
             risk_fraction="0.005",
-            min_quote_notional="10",
+            min_quote_notional="10" if instrument.is_future else "1",
             max_quote_notional="100",
         ),
         portfolio_limits=PortfolioLimits(

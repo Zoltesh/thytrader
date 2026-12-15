@@ -77,7 +77,8 @@ from thytrader.backtest.results import (
     BacktestResultReader,
     BacktestResultUnavailableError,
 )
-from thytrader.backtest.submission import BacktestStartRequest
+from thytrader.backtest.submission import BacktestStartRequest, BacktestSubmissionRejectedError
+from thytrader.backtest.submission_bindings import require_spot_coverage
 from thytrader.market_data.datasets import DatasetStore
 from thytrader.persistence.backtest_benchmarks import (
     BacktestBenchmarkIntegrityError,
@@ -115,6 +116,7 @@ from thytrader.research.trace_service import (
 )
 from thytrader.runtime import RuntimeState
 from thytrader.strategies.library import StrategyStore
+from thytrader.strategies.models import lockstep_product_ids
 from thytrader.strategies.snapshots import StrategySnapshotStore
 
 router = APIRouter(prefix="/api/v1/backtests", tags=["backtests"])
@@ -155,7 +157,13 @@ async def submit_backtest(
     snapshot = await snapshot_for_start(strategies, start.strategy_id)
     resolver = dataset_resolver(datasets, runtime)
     try:
+        require_spot_coverage(start.execution_stress, lockstep_product_ids(snapshot.definition))
         bound = bind_backtest_datasets(start, snapshot.definition, resolver)
+    except BacktestSubmissionRejectedError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "backtest_window_rejected", "message": str(error)},
+        ) from None
     except DatasetsMissingError as missing:
         raise datasets_missing_http_error(missing) from None
     try:

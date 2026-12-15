@@ -112,7 +112,7 @@ _DISCRETIONARY = {
     "origin": "human",
     "idempotency_key": "beta-http-1",
     "timeframe": "5m",
-    "quantity": "0.001",
+    "quantity": "0.002",
     "paper_starting_cash": "10000",
 }
 

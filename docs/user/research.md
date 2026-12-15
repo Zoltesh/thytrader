@@ -86,6 +86,11 @@ and cancels the remainder. Spot requests can add a `volume_fee_schedule` so plac
 rates follow a rolling 30-day volume history. Use the base rates for a fixed-cost
 comparison. These are recorded simulation inputs.
 
+When results show **Fixed spot increments and minimums**, the run supplied a product
+catalog through the CLI or HTTP. The same increments and minimums apply on every date.
+The entry funnel can show that half an order would be too small to exit. Without a
+catalog the simulator allows continuous spot sizes. Compare runs with the same rules.
+
 Default result summary reads and `export-results` verify publication/source digests
 inside PostgreSQL without loading trade/equity arrays or historical Parquet.
 `verification_scope: publication` explicitly distinguishes this from `detail=full`

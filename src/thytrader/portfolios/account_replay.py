@@ -22,6 +22,7 @@ from thytrader.backtest.kernel import (
 )
 from thytrader.backtest.kernel_bars import _bar_interval, _candle_map
 from thytrader.backtest.kernel_results import _equity_point
+from thytrader.backtest.kernel_spot import pinned_spot_product
 from thytrader.backtest.kernel_state import _Book, _Costs, _Tally
 from thytrader.backtest.service import (
     _additional_htf_candles,
@@ -118,6 +119,7 @@ def _load(
             product,
             _candle_map(spec, candles, interval),
             {record.candle_starts_at: record for record in trace.records},
+            spot_product=pinned_spot_product(spec.costs.execution_stress, product),
         )
     cash = Decimal(spec.capital.initial_quote_balance)
     return _Sleeve(strategy, books, interval.duration, cash, cash)
