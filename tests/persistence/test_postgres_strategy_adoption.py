@@ -14,7 +14,6 @@ from tests.adoption_support import balance, balance_reader
 from tests.execution.decision_support import strategy
 from tests.execution.test_inventory_adoption_service import _Venue
 from tests.execution.test_inventory_adoption_strategy import _WIDE, _Account
-from tests.persistence.test_migration_0048_strategy_root import _alembic, scratch_database
 from thytrader.execution.adoption_strategy import StrategyAdoptionVenue, start_with_adoption
 from thytrader.execution.paper import PaperBroker
 from thytrader.execution_worker.service import _process_one
@@ -46,7 +45,6 @@ if TYPE_CHECKING:
     from thytrader.strategies.snapshots import StrategySnapshot
     from thytrader.trading.models import DeploymentSnapshot
 
-__all__ = ["scratch_database"]
 pytestmark = [
     pytest.mark.anyio,
     pytest.mark.skipif(
@@ -57,11 +55,9 @@ pytestmark = [
 
 
 @pytest.fixture
-async def engine(scratch_database: str) -> AsyncIterator[AsyncEngine]:
-    """A migrated scratch database."""
-    migrated = _alembic(scratch_database, "head")
-    assert migrated.returncode == 0, migrated.stderr
-    created = create_engine(SecretStr(scratch_database))
+async def engine(migrated_database: str) -> AsyncIterator[AsyncEngine]:
+    """A private database at Alembic head, cloned from the per-process template."""
+    created = create_engine(SecretStr(migrated_database))
     try:
         yield created
     finally:

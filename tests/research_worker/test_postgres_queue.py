@@ -14,11 +14,7 @@ from pydantic import SecretStr
 import pytest
 from sqlalchemy import text
 
-from tests.research_worker.support import (
-    TEST_DATABASE_URL,
-    cloned_database,
-    migrated_template,
-)
+from tests.research_worker.support import TEST_DATABASE_URL
 from thytrader.backtest.submission import BacktestSubmissionRequest
 from thytrader.persistence.database import create_engine, dispose
 from thytrader.persistence.postgres_research_jobs import PostgresResearchJobStore
@@ -34,7 +30,7 @@ from thytrader.strategies.authoring import create_template_strategy
 from thytrader.strategies.library import create_strategy_from_definition
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable, Iterator
+    from collections.abc import Awaitable, Callable
     from uuid import UUID
 
     from sqlalchemy.ext.asyncio import AsyncEngine
@@ -43,20 +39,6 @@ pytestmark = pytest.mark.skipif(
     TEST_DATABASE_URL is None,
     reason="THYTRADER_TEST_DATABASE_URL is required for PostgreSQL integration coverage.",
 )
-
-
-@pytest.fixture(scope="module")
-def template() -> Iterator[str]:
-    """Migrate one template database for the whole module."""
-    with migrated_template() as name:
-        yield name
-
-
-@pytest.fixture
-def database(template: str) -> Iterator[str]:
-    """Clone a fresh database for one test."""
-    with cloned_database(template) as url:
-        yield url
 
 
 def _request(fingerprint: str, slippage: int = 5) -> BacktestSubmissionRequest:

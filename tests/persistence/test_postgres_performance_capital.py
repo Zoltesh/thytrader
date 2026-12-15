@@ -36,12 +36,10 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.mark.anyio
 async def test_loss_budget_and_latch_survive_restart_and_allocation_change(
-    scratch_database: str,
+    migrated_database: str,
 ) -> None:
     """Fresh stores recover the funded peak, worst loss, pinned denominator, and latch."""
-    migrated = await asyncio.to_thread(_alembic, scratch_database, "head")
-    assert migrated.returncode == 0, migrated.stderr
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         strategies = PostgresStrategyStore(engine)
         root = await create_strategy_from_definition(strategies, create_template_strategy())
@@ -66,7 +64,7 @@ async def test_loss_budget_and_latch_survive_restart_and_allocation_change(
         )
     finally:
         await dispose(engine)
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         restarted = PostgresExecutionStore(engine)
         recovered = await restarted.get_deployment(created.id)

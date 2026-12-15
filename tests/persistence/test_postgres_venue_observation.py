@@ -12,7 +12,7 @@ import pytest
 
 from alembic import command
 from tests.execution.test_venue_observation import observation_order
-from tests.persistence.test_migration_0048_strategy_root import _alembic, scratch_database
+from tests.persistence.test_migration_0048_strategy_root import _alembic
 from thytrader.persistence.database import create_engine, dispose
 from thytrader.persistence.postgres_execution import PostgresExecutionStore
 from thytrader.trading.models import (
@@ -25,7 +25,6 @@ from thytrader.trading.models import (
     RuntimePhase,
 )
 
-__all__ = ["scratch_database"]
 pytestmark = pytest.mark.skipif(
     os.getenv("THYTRADER_TEST_DATABASE_URL") is None,
     reason="An isolated PostgreSQL test database is required.",
@@ -34,11 +33,9 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.mark.anyio
 async def test_venue_observation_restart_and_nullable_migration(
-    scratch_database: str, monkeypatch: pytest.MonkeyPatch
+    migrated_database: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Retain a real timestamp across local writes/restart; legacy migration adds only NULL."""
-    migrated = _alembic(scratch_database, "head")
-    assert migrated.returncode == 0, migrated.stderr
     observed_at = datetime.now(UTC)
     order = replace(observation_order(), venue_observed_at=observed_at)
     bot = Deployment(
@@ -55,7 +52,7 @@ async def test_venue_observation_restart_and_nullable_migration(
         updated_at=observed_at,
         timeframe="1m",
     )
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         store = PostgresExecutionStore(engine)
         await store.create_deployment(bot)
@@ -78,7 +75,7 @@ async def test_venue_observation_restart_and_nullable_migration(
         await store.save_order(replace(order, updated_at=observed_at + timedelta(minutes=1)))
     finally:
         await dispose(engine)
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         recovered = await PostgresExecutionStore(engine).get_deployment(bot.id)
         assert recovered.orders[0].venue_observed_at == observed_at
@@ -86,11 +83,11 @@ async def test_venue_observation_restart_and_nullable_migration(
     finally:
         await dispose(engine)
     # Reverse only this metadata addition, then upgrade it again around an existing order.
-    monkeypatch.setenv("THYTRADER_DATABASE_URL", scratch_database)
+    monkeypatch.setenv("THYTRADER_DATABASE_URL", migrated_database)
     await asyncio.to_thread(command.downgrade, Config("alembic.ini"), "0067")
-    migrated = _alembic(scratch_database, "head")
+    migrated = _alembic(migrated_database, "head")
     assert migrated.returncode == 0, migrated.stderr
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         legacy = await PostgresExecutionStore(engine).get_deployment(bot.id)
         assert legacy.orders[0].id == order.id

@@ -12,7 +12,6 @@ from pydantic import SecretStr
 import pytest
 
 from tests.execution.decision_support import strategy
-from tests.persistence.test_migration_0048_strategy_root import _alembic, scratch_database
 from tests.replay.generate_fixtures import LifecycleVenue
 from tests.test_replay_cli import cli
 from tests.test_replay_worker import EmptyVenue
@@ -28,8 +27,6 @@ from thytrader.risk.models import compiled_default_risk_policy
 from thytrader.strategies.library import create_strategy_from_definition
 from thytrader.trading.models import DeploymentMode, DeploymentStatus
 
-__all__ = ["scratch_database"]
-
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -41,14 +38,12 @@ pytestmark = [
 
 
 async def test_worker_store_capture_replays_and_failure_does_not_repeat_sends(
-    tmp_path: Path, scratch_database: str
+    tmp_path: Path, migrated_database: str
 ) -> None:
     """A real fenced worker invocation persists progress despite a failed private capture write."""
     if URL is None:
         raise AssertionError("test PostgreSQL URL required")
-    migrated = _alembic(scratch_database, "head")
-    assert migrated.returncode == 0, migrated.stderr
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     execution = PostgresExecutionStore(engine)
     publications = PostgresStrategyStore(engine)
     try:

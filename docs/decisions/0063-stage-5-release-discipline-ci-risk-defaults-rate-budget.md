@@ -1,6 +1,6 @@
 # 0063: Stage-5 release discipline — tracked CI, production web target, live-arming gate, absolute risk caps, purpose-aware order-rate budget
 
-- Status: Accepted
+- Status: Accepted — CI amended by [0155](0155-parallel-ci.md)
 - Date: 2026-09-16
 - Relates to: [0004](0004-safe-execution-and-access.md), [0012](0012-operator-diagnostics.md),
   [0033](0033-phase-10-risk-policy-registry.md), [0050](0050-daily-loss-drawdown-rate-collars.md),

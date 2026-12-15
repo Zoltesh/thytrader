@@ -13,13 +13,11 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from typing import TYPE_CHECKING
 from uuid import UUID, uuid4
 
 from pydantic import SecretStr
 import pytest
 from sqlalchemy import delete, func, select, text, update
-from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from tests.execution.decision_support import RSI_AT_LEAST_50
@@ -50,9 +48,6 @@ from thytrader.trading.models import (
     RuntimePhase,
 )
 
-if TYPE_CHECKING:
-    from collections.abc import Iterator
-
 _TEST_DATABASE_URL = os.getenv("THYTRADER_TEST_DATABASE_URL")
 _ROOT = Path(__file__).parents[2]
 _NOW = datetime(2026, 3, 1, tzinfo=UTC)
@@ -77,32 +72,6 @@ def _alembic(database_url: str, command: str, target: str) -> subprocess.Complet
         check=False,
         timeout=300,
     )
-
-
-@pytest.fixture
-def migrated_database() -> Iterator[str]:
-    """Create one uniquely named database, migrate it to head, and drop it afterwards."""
-    if _TEST_DATABASE_URL is None:
-        raise AssertionError("PostgreSQL integration URL was not configured.")
-    admin_url = _TEST_DATABASE_URL
-    name = f"thytrader_decisions_{uuid4().hex[:12]}"
-
-    async def run(statement: str) -> None:
-        engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
-        try:
-            async with engine.connect() as connection:
-                await connection.execute(text(statement))
-        finally:
-            await engine.dispose()
-
-    asyncio.run(run(f'CREATE DATABASE "{name}"'))
-    url = make_url(admin_url).set(database=name).render_as_string(hide_password=False)
-    try:
-        migrated = _alembic(url, "upgrade", "head")
-        assert migrated.returncode == 0, migrated.stderr
-        yield url
-    finally:
-        asyncio.run(run(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
 
 
 def _deployment(deployment_id: UUID) -> Deployment:

@@ -33,16 +33,4 @@ class TrustBoundaryMiddleware(BaseHTTPMiddleware):
             )
         except TrustBoundaryError as error:
             return JSONResponse(status_code=401, content={"detail": str(error)})
-        response = await call_next(request)
-        if request.url.path == "/api/v1/security/session" and request.method.upper() == "GET":
-            session = getattr(request.app.state, "last_security_session", None)
-            if session is not None:
-                response.set_cookie(
-                    CSRF_COOKIE,
-                    session,
-                    httponly=False,
-                    samesite="strict",
-                    secure=False,
-                    path="/",
-                )
-        return response
+        return await call_next(request)

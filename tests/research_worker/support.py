@@ -16,68 +16,15 @@ import subprocess
 import sys
 import time
 from typing import TYPE_CHECKING
-from uuid import uuid4
 
 from sqlalchemy import text
-from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine
-
-from tests.persistence.test_migration_0048_strategy_root import _alembic
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 TEST_DATABASE_URL = os.getenv("THYTRADER_TEST_DATABASE_URL")
 _ROOT = Path(__file__).resolve().parents[2]
-
-
-def _admin_execute(statement: str) -> None:
-    """Run one autocommit statement against the integration server's admin database."""
-    if TEST_DATABASE_URL is None:
-        raise AssertionError("PostgreSQL integration URL was not configured.")
-    admin_url = TEST_DATABASE_URL
-
-    async def run() -> None:
-        engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
-        try:
-            async with engine.connect() as connection:
-                await connection.execute(text(statement))
-        finally:
-            await engine.dispose()
-
-    asyncio.run(run())
-
-
-def database_url(name: str) -> str:
-    """Return the integration server URL pointed at database ``name``."""
-    if TEST_DATABASE_URL is None:
-        raise AssertionError("PostgreSQL integration URL was not configured.")
-    return make_url(TEST_DATABASE_URL).set(database=name).render_as_string(hide_password=False)
-
-
-@contextmanager
-def migrated_template() -> Iterator[str]:
-    """Create one database migrated to head to clone tests from; drop it afterwards."""
-    name = f"thytrader_rw_tpl_{uuid4().hex[:10]}"
-    _admin_execute(f'CREATE DATABASE "{name}"')
-    try:
-        upgraded = _alembic(database_url(name), "head")
-        if upgraded.returncode != 0:
-            raise AssertionError(upgraded.stderr)
-        yield name
-    finally:
-        _admin_execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-
-
-@contextmanager
-def cloned_database(template: str) -> Iterator[str]:
-    """Clone the migrated template into a fresh database and yield its URL."""
-    name = f"thytrader_rw_{uuid4().hex[:12]}"
-    _admin_execute(f'CREATE DATABASE "{name}" TEMPLATE "{template}"')
-    try:
-        yield database_url(name)
-    finally:
-        _admin_execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
 def worker_environment(

@@ -184,8 +184,8 @@ Every module holds one concern, and every package sits in one architectural laye
 
 ### 4. Verify before reporting completion
 
-Run the most targeted tests first, then the full checks. `.github/workflows/ci.yml` runs these on
-every pull request and on `main`:
+Run the most targeted tests first, then the full checks. These local commands cover the gates
+in `.github/workflows/ci.yml` for pull requests and `main`:
 
 ```bash
 uv run pytest
@@ -197,8 +197,12 @@ cd web && npm run lint && npm run check && npm run test && npm run build
 
 Run `npx playwright install chromium` in `web/` once on a new machine.
 
-PostgreSQL-backed suites run in CI against a `postgres:17` service with the disposable database
-`thytrader_ci_test`; locally they skip unless configured. To run them, migrate a separate loopback
+CI partitions pytest by file with `tests/ci.py`. New packages go to `core` automatically. Each
+xdist worker gets an independent copy of `thytrader_ci_test` on a disposable PostgreSQL 17 service.
+Playwright tests run against the production build with independent browser contexts. See
+[ADR 0155](docs/decisions/0155-parallel-ci.md) for how the checks fit together.
+
+Locally, PostgreSQL-backed suites skip unless configured. To run them, migrate a separate loopback
 test database whose name contains `test` (port `5439`, the application database, is refused) and
 set both `THYTRADER_TEST_DATABASE_URL` and `THYTRADER_INTEGRATION_DATABASE_URL` to it. Never point
 test variables at the running application's database, and leave `THYTRADER_DATABASE_URL` unset for

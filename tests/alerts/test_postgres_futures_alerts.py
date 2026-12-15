@@ -11,7 +11,6 @@ from tests.alerts.test_postgres_alerts import (
     _NOW,
     _URL,
     private_target,
-    scratch_database,
     store,
 )
 from tests.execution_worker.test_futures_observer_failure import stopped_failure_scenario
@@ -29,7 +28,7 @@ from thytrader.persistence.postgres_execution import PostgresExecutionStore
 if TYPE_CHECKING:
     from thytrader.alerts.store import AlertStore
 
-__all__ = ["private_target", "scratch_database", "store"]
+__all__ = ["private_target", "store"]
 pytestmark = [
     pytest.mark.anyio,
     pytest.mark.skipif(_URL is None, reason="Private test DB required."),
@@ -40,11 +39,11 @@ pytestmark = [
     "boundary", ["orders_unknown", "foreign", "duplicate", "intents", "partial"]
 )
 async def test_postgres_strict_recovery(
-    store: AlertStore, scratch_database: str, boundary: str
+    store: AlertStore, migrated_database: str, boundary: str
 ) -> None:
     """A rebuilt database reader enforces the same unknown and eventual recovery proof."""
     del store
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         await recovery_scenario(
             boundary, PostgresAlertStore(engine), PostgresExecutionStore(engine)
@@ -55,11 +54,11 @@ async def test_postgres_strict_recovery(
 
 @pytest.mark.parametrize("duty", ["flat", "derisk", "none"])
 async def test_postgres_stopped_observer_failure(
-    store: AlertStore, scratch_database: str, duty: str
+    store: AlertStore, migrated_database: str, duty: str
 ) -> None:
     """Both durable execution duties and observer alerts round-trip through a fresh reader."""
     del store
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         await stopped_failure_scenario(
             PostgresExecutionStore(engine), PostgresAlertStore(engine), duty
@@ -71,7 +70,7 @@ async def test_postgres_stopped_observer_failure(
 @pytest.mark.parametrize("code", [code for code in AlertCode if code.value.startswith("FUTURES_")])
 async def test_futures_alert_restart_dedup_and_recovery(
     store: AlertStore,
-    scratch_database: str,
+    migrated_database: str,
     code: AlertCode,
 ) -> None:
     """Each futures code round-trips; unknown and replay cannot resolve or duplicate it."""
@@ -83,7 +82,7 @@ async def test_futures_alert_restart_dedup_and_recovery(
         detail="Synthetic futures observation.",
     )
     await store.apply_observations((finding,), (), now=_NOW, detail="")
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         restarted = PostgresAlertStore(engine)
         await restarted.apply_observations(
