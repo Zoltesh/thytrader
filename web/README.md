@@ -57,7 +57,7 @@ responses and the local API, without Coinbase credentials.
 
 Locally, Playwright uses the Vite dev server and one browser worker. CI runs the same tests in
 parallel against the compiled Node server. To reproduce one CI group after `npm run build`, run
-`THYTRADER_E2E_BUILT=1 npm run test:e2e -- --fully-parallel --workers=3 --shard=1/5`.
+`THYTRADER_E2E_BUILT=1 npm run test:e2e -- --fully-parallel --workers=3 --shard=1/6`.
 Omit `--shard` for the whole suite. Leave `THYTRADER_E2E_DATABASE_URL` unset when running in parallel.
 
 ## Production build

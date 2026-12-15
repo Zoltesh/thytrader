@@ -135,20 +135,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v10.1.0
         with:
-          enable-cache: true
-      - run: uv sync --locked --no-dev
+          # Installing just the runtime alongside npm is faster than restoring
+          # the full Python dev cache on every browser runner.
+          enable-cache: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: web/.nvmrc
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: npm ci --no-audit --no-fund
-        working-directory: web
+      - name: Install API and web dependencies
+        run: |
+          uv sync --locked --no-dev &
+          api=$!
+          npm ci --prefix web --no-audit --no-fund
+          wait "$api"
       - name: Build the Node server and install Chromium
         working-directory: web
         run: |

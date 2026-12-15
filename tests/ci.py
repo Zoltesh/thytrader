@@ -26,6 +26,12 @@ def suite_for(path: Path) -> str:
     """Choose exactly one job for a path relative to tests, including new packages."""
     package = path.parts[0]
     if package == "api":
+        # Many API tests build the full app, which makes this suite expensive.
+        # Run the research and strategy routes with their underlying packages.
+        if path.name.startswith(("test_research", "test_portfolio")):
+            return "core"
+        if path.name.startswith(("test_backtest", "test_strateg")):
+            return "execution"
         return "api"
     if package == "persistence" and path.name.startswith("test_migration_"):
         return "migrations"
