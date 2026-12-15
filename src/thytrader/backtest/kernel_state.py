@@ -8,7 +8,7 @@ imports no other kernel module.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Literal
 
 from thytrader.backtest.models import (
@@ -28,6 +28,7 @@ if TYPE_CHECKING:
     from decimal import Decimal
 
     from thytrader.backtest.broker import FillModel
+    from thytrader.backtest.volume_fees import RollingFees
     from thytrader.evaluation.stress import ExecutionStress
     from thytrader.evaluation.trace import SignalTraceRecord
     from thytrader.market_data.models import Candle
@@ -60,6 +61,7 @@ class _PendingEntry:
     side: PositionSide = "long"
     is_pyramid_add: bool = False
     size_capped: bool = False
+    maker_fee_rate: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +79,7 @@ class _Position:
     target_price: Decimal | None
     entered_bar_index: int
     take_profit_resting: bool = False
+    target_fee_rate: Decimal | None = None
     trail_extreme: Decimal | None = None
     side: PositionSide = "long"
     add_count: int = 1
@@ -89,6 +92,8 @@ class _Tally:
     """Mutable entry-funnel counters for one simulation; frozen into ``BacktestDiagnostics``."""
 
     signals_matched: int = 0
+    no_trade_entries_waited: int = 0
+    fee_tier_bars: list[int] = field(default_factory=list)
     entries_rested: int = 0
     entries_filled: int = 0
     entries_expired: int = 0
@@ -119,6 +124,8 @@ class _Tally:
         """Freeze the counters, with skip reasons in stable lexicographic order."""
         return BacktestDiagnostics(
             signals_matched=self.signals_matched,
+            no_trade_entries_waited=self.no_trade_entries_waited,
+            fee_tier_bars=tuple(self.fee_tier_bars),
             entries_rested=self.entries_rested,
             entries_filled=self.entries_filled,
             entries_expired=self.entries_expired,
@@ -165,6 +172,16 @@ class _Costs:
     fill_model: FillModel
     execution_stress: ExecutionStress | None = None
     futures: _FuturesTerms | None = None
+    ledger: RollingFees | None = None
+
+    def at(self, at: datetime, tally: _Tally | None = None) -> _Costs:
+        """Freeze one rate pair for simultaneous decisions, before crediting their fills."""
+        if self.ledger is None:
+            return self
+        quote = self.ledger.quote(at)
+        if tally is not None:
+            tally.fee_tier_bars[quote.tier] += 1
+        return replace(self, maker_fee_rate=quote.maker, taker_fee_rate=quote.taker)
 
 
 @dataclass(frozen=True, slots=True)

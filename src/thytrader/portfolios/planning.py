@@ -210,6 +210,9 @@ def _resolve_plan(
         evaluation_start=start,
         evaluation_end=end,
         costs=request.costs(),
+        replay_limits=portfolio.limits
+        if request.shared_account or request.volume_fee_schedule
+        else None,
         sleeves=planned,
     )
 
@@ -261,6 +264,8 @@ def _children(
             taker_fee_rate=request.taker_fee_rate,
             fixed_slippage_bps=request.fixed_slippage_bps,
             spread_bps=request.spread_bps,
+            execution_stress=request.execution_stress,
+            volume_fee_schedule=request.volume_fee_schedule,
         )
         children.append(_Child(view=view, snapshot=snapshot, submission=submission))
     if problems:

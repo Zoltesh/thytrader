@@ -44,8 +44,10 @@ export {
 } from './backtests-diagnostics';
 export {
 	SAME_BAR_POLICY_LABEL,
+	exposureReadout,
 	formatFillFee,
 	formatPercent,
+	grossBenchmarkLabel,
 	formatPublishedCosts,
 	formatSpreadCostNote,
 	optionalSpreadStress,

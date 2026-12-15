@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Context, Decimal, localcontext
 import os
 import subprocess
@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from tests.persistence.test_migration_0048_strategy_root import _ROOT, _alembic, scratch_database
 from tests.portfolios.fixtures import datasets_for_two_sleeves
+from thytrader.evaluation.models import VolumeFeeSchedule
 from thytrader.market_data.datasets import DatasetStore
 from thytrader.persistence.database import create_engine, dispose
 from thytrader.persistence.postgres_backtest_submitter import PostgresBacktestSubmitter
@@ -262,7 +263,10 @@ def test_deleting_a_strategy_journals_and_removes_its_sleeves() -> None:
     asyncio.run(exercise())
 
 
-def test_portfolio_backtest_runs_real_child_backtests_end_to_end(tmp_path: Path) -> None:
+@pytest.mark.parametrize("replay", [False, True])
+def test_portfolio_backtest_runs_real_child_backtests_end_to_end(
+    tmp_path: Path, replay: bool
+) -> None:
     """Plan, queue, run real unified-model children, combine, store, and reverify."""
     datasets_for_two_sleeves(tmp_path)
     dataset_store = DatasetStore(tmp_path)
@@ -297,7 +301,22 @@ def test_portfolio_backtest_runs_real_child_backtests_end_to_end(tmp_path: Path)
             plan = await plan_portfolio_backtest(
                 current,
                 PortfolioBacktestRequest(
-                    maker_fee_rate="0.004", taker_fee_rate="0.006", fixed_slippage_bps="5"
+                    maker_fee_rate="0.004",
+                    taker_fee_rate="0.006",
+                    fixed_slippage_bps="5",
+                    volume_fee_schedule=VolumeFeeSchedule.model_validate(
+                        {
+                            "tiers": [
+                                {
+                                    "minimum_volume": "10",
+                                    "maker_fee_rate": "0.003",
+                                    "taker_fee_rate": "0.005",
+                                }
+                            ]
+                        }
+                    )
+                    if replay
+                    else None,
                 ),
                 strategies=strategies,
                 datasets=dataset_store,
@@ -318,6 +337,13 @@ def test_portfolio_backtest_runs_real_child_backtests_end_to_end(tmp_path: Path)
             assert finished.status is ResearchJobStatus.COMPLETED, finished.error_message
             fingerprint = str(finished.result_fingerprint)
             result = await store.load_result(pid, fingerprint)
+            if replay:
+                assert result.account_replay is not None
+                assert result.account_replay.limits == current.portfolio.limits
+                intervals = (plan.evaluation_end - plan.evaluation_start) // timedelta(hours=1)
+                assert sum(result.account_replay.fee_tier_intervals) == intervals
+            else:
+                assert "account_replay" not in result.model_dump()
             assert sorted(sleeve.capital_quote for sleeve in result.sleeves) == ["300", "500"]
             for sleeve in result.sleeves:
                 child = await results.load(sleeve.result_fingerprint)

@@ -14,6 +14,7 @@ from thytrader.backtest.models import (
     BacktestResult,
     backtest_result_fingerprint,
 )
+from thytrader.backtest.volume_fees import benchmark_rates
 from thytrader.decimal_text import canonical_decimal
 from thytrader.evaluation.models import (
     ResearchRunSpecification,
@@ -79,9 +80,14 @@ def calculate_buy_and_hold_benchmark(
             evaluation_candles = selected[:evaluation_bars]
             terminal_candle = selected[evaluation_bars]
             fill_model = FillModel(Decimal(validated_specification.costs.spread_bps))
-            taker_fee_rate = Decimal(validated_specification.costs.taker_fee_rate)
             slippage_bps = Decimal(validated_specification.costs.fixed_slippage_bps)
             initial_cash = Decimal(validated_specification.capital.initial_quote_balance)
+            taker_fee_rate, exit_rate = benchmark_rates(
+                validated_specification.costs,
+                evaluation_candles[0].starts_at,
+                terminal_candle.starts_at,
+                invested=initial_cash,
+            )
             entry_quote = fill_model.taker_buy(evaluation_candles[0].open, slippage_bps)
             entry_price = entry_quote.price
             entry_notional = initial_cash / (Decimal("1") + taker_fee_rate)
@@ -89,7 +95,7 @@ def calculate_buy_and_hold_benchmark(
             quantity = entry_notional / entry_price
             exit_quote = fill_model.taker_sell(terminal_candle.open, slippage_bps)
             exit_notional = quantity * exit_quote.price
-            exit_fee = exit_notional * taker_fee_rate
+            exit_fee = exit_notional * exit_rate
             final_equity = exit_notional - exit_fee
             mark_equities = tuple(
                 quantity * fill_model.bid(candle.close) for candle in evaluation_candles

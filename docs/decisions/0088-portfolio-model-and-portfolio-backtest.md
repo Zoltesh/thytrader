@@ -1,6 +1,6 @@
 # 0088: Portfolio model and portfolio backtest (foundation, no deployment)
 
-- Status: Accepted (extended by [0091](0091-portfolio-deployment-limits-and-manager-proposals.md):
+- Status: Accepted — amended by [0154](0154-execution-parity-and-fee-replay.md) (extended by [0091](0091-portfolio-deployment-limits-and-manager-proposals.md):
   portfolio deployment, limits binding orders, and the manager proposals ship there; and
   [0101](0101-atomic-portfolio-creation-with-sleeves.md): optional initial sleeves at revision 1)
 - Date: 2026-10-02

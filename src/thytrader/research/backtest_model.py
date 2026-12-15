@@ -81,7 +81,9 @@ def backtest_model_description() -> BacktestModelDescription:
                 label="Unfilled entries expire",
                 detail=(
                     "An entry rests up to max_entry_wait_bars candles, then cancels (with at "
-                    "least one bar of cooldown) or reprices at that candle's close."
+                    "least one bar of cooldown) or reprices at that candle's close. A new "
+                    "order refreshes risk levels and size, capped at the unfilled quantity. "
+                    "An add keeps its parent's protection."
                 ),
             ),
             BacktestModelAssumption(
@@ -126,7 +128,9 @@ def backtest_model_description() -> BacktestModelDescription:
                 label="Maker and taker fees",
                 detail=(
                     "Resting entries and take-profits pay maker_fee_rate; stop, time, signal, "
-                    "and end-of-window exits pay taker_fee_rate. Rates are modeled inputs."
+                    "and end-of-window exits pay taker_fee_rate. Futures add any per-contract "
+                    "fee on both legs. An optional spot volume_fee_schedule sets rates at order "
+                    "placement from the prior 30 days of simulated fills and supplied history."
                 ),
             ),
             BacktestModelAssumption(
@@ -157,7 +161,8 @@ def backtest_model_description() -> BacktestModelDescription:
                 label="One shared quote balance",
                 detail=(
                     "Multi-instrument strategies process products in product_id order on each "
-                    "candle against one quote balance, capped by max_concurrent_positions."
+                    "candle against one quote balance, capped by max_concurrent_positions. "
+                    "Open spot positions and working orders share the strategy exposure cap."
                 ),
             ),
             BacktestModelAssumption(
@@ -165,7 +170,8 @@ def backtest_model_description() -> BacktestModelDescription:
                 label="Same-side adds",
                 detail=(
                     "Pyramiding adds rest as maker limits and average into the open position "
-                    "without moving its stop or target."
+                    "without moving its stop. A working target blocks new adds. Closing the "
+                    "position cancels any outstanding add."
                 ),
             ),
             BacktestModelAssumption(
@@ -174,10 +180,8 @@ def backtest_model_description() -> BacktestModelDescription:
                 detail=(
                     "A touched limit is assumed to fill completely. Real resting orders can "
                     "miss or partially fill when the price only touches them. Optional "
-                    "execution_stress "
-                    "adds deterministic activation latency, maker penetration, and a partial entry "
-                    "whose remainder is canceled. It is fingerprinted in costs and is not "
-                    "observed queue data."
+                    "execution_stress models latency, maker penetration, partial entry fills "
+                    "and a per-order share of spot bar volume. The remainder is canceled."
                 ),
             ),
             BacktestModelAssumption(
@@ -186,9 +190,9 @@ def backtest_model_description() -> BacktestModelDescription:
                 detail=(
                     "Coinbase reports no candle for an interval without trades. Datasets "
                     "fill each confirmed no-trade interval with a flat zero-volume bar at "
-                    "the previous close (ADR 0095), and signals, fills, and stops evaluate it "
-                    "like any bar, as paper and live do. Results whose window contains such "
-                    "bars disclose synthetic_no_trade_bars."
+                    "the previous close (ADR 0095). Signals and timers advance, but resting "
+                    "entries, adds and targets cannot fill on these bars in backtest or paper. "
+                    "Results disclose synthetic_no_trade_bars."
                 ),
             ),
         ),

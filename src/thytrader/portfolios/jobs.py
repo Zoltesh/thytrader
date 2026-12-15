@@ -16,7 +16,12 @@ from dataclasses import dataclass
 import logging
 from typing import TYPE_CHECKING
 
-from thytrader.backtest.submission import BacktestSubmissionError, BacktestSubmissionRejectedError
+from thytrader.backtest.submission import (
+    BacktestSubmissionError,
+    BacktestSubmissionRejectedError,
+    StoreBacktestSubmitter,
+)
+from thytrader.portfolios.account_replay import replay_account
 from thytrader.portfolios.combine import (
     BasketInput,
     PortfolioCombinationError,
@@ -106,7 +111,26 @@ class PortfolioBacktestRunner:
                 )
             )
         await self.store.update_progress(job_id, current=len(plan.sleeves), total=total)
-        return await asyncio.to_thread(self._combine, plan, tuple(runs))
+        baseline = await asyncio.to_thread(self._combine, plan, tuple(runs))
+        if plan.replay_limits is None:
+            return baseline
+        if not isinstance(self.submitter, StoreBacktestSubmitter):
+            raise PortfolioCombinationError(
+                "Shared replay requires verified run and strategy sources."
+            )
+        sources = [await self.submitter.replay_source(run.run_fingerprint) for run in runs]
+        replay = await asyncio.to_thread(replay_account, plan, tuple(runs), sources, self.datasets)
+        return baseline.model_copy(
+            update={
+                "account_replay": replay,
+                "disclosures": (
+                    *baseline.disclosures,
+                    "Summary and curves use independent allocations. The separate account_replay "
+                    "shares trailing spot volume, gross exposure at cost, and loss breakers. "
+                    "Orders are not netted. Sleeve allocations and the cash reserve stay separate.",
+                ),
+            }
+        )
 
     def _combine(
         self, plan: PortfolioBacktestPlan, runs: tuple[SleeveRun, ...]

@@ -31,6 +31,11 @@ export type BacktestSummary = {
 };
 
 export type CostAssumptions = {
+	volume_fee_schedule?: {
+		tiers: { minimum_volume: string; maker_fee_rate: string; taker_fee_rate: string }[];
+	} | null;
+	fee_per_contract?: string | null;
+	execution_stress?: { max_entry_volume_fraction?: string | null } | null;
 	maker_fee_rate?: string | null;
 	taker_fee_rate?: string | null;
 	fixed_slippage_bps?: string | null;
@@ -227,8 +232,13 @@ export type BacktestPerformanceMetrics = {
 	cagr?: string | null;
 	annualized_volatility?: string | null;
 	max_consecutive_losses: number;
+	/** Position-bars / evaluation bars. Average simultaneous positions; may exceed 1. */
 	exposure_fraction: string;
+	/** Share of evaluation bars with any position, when that share differs from exposure. */
+	time_in_market_fraction?: string | null;
 	buy_and_hold_return_fraction?: string | null;
+	/** Symbol of the flat-endpoint gross mark, when the covered set is known. */
+	buy_and_hold_product_id?: string | null;
 };
 
 export type BacktestMetricsResponse = {

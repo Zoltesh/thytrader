@@ -29,6 +29,7 @@ from thytrader.backtest.results import (
     BacktestResultIntegrityError,
     BacktestResultReader,
     BacktestResultSummaryView,
+    benchmark_products,
 )
 from thytrader.evaluation.models import CostAssumptions, ResearchRunSpecification
 
@@ -74,28 +75,45 @@ async def _stored_diagnostics(
 async def _published_source_projection(
     store: BacktestResultReader,
     result: BacktestResult,
-) -> tuple[CostAssumptions | None, BacktestEvaluationWindow | None]:
-    """Copy source-run costs and the evaluated window onto the HTTP wrapper.
+) -> tuple[CostAssumptions | None, BacktestEvaluationWindow | None, tuple[str, ...] | None]:
+    """Copy source-run costs, the evaluated window, and gross-benchmark symbols.
 
-    Neither is part of the result bytes, so result identity is unchanged (ADR 0094).
+    None of them are part of the result bytes, so result identity is unchanged (ADR 0094).
     """
     if not isinstance(store, _BacktestSourceRunLoader):
-        return None, None
+        return None, None, None
     specification = await store.load_source_specification(result)
     costs = CostAssumptions.model_validate(specification.costs.model_dump(mode="python"))
     try:
         window = backtest_evaluation_window(specification, result.summary.evaluation_bars)
     except ValueError:
         window = None
-    return costs, window
+    return costs, window, await benchmark_products(store, specification)
 
 
-def _derived_metrics(result: BacktestResult) -> BacktestPerformanceMetrics | None:
+def _derived_metrics(
+    result: BacktestResult,
+    covered_product_ids: tuple[str, ...] | None = None,
+) -> BacktestPerformanceMetrics | None:
     """Best-effort derived metrics; a failure must not hide the canonical result."""
     try:
-        return compute_performance_metrics(result)
+        return compute_performance_metrics(result, covered_product_ids=covered_product_ids)
     except TypeError, ValueError:
         return None
+
+
+async def _gross_benchmark_products(
+    store: BacktestResultReader, result: BacktestResult
+) -> tuple[str, ...] | None:
+    """Load covered symbols when the source run is available; otherwise leave them unknown."""
+    if not isinstance(store, _BacktestSourceRunLoader):
+        return None
+    try:
+        specification = await store.load_source_specification(result)
+    except Exception as error:  # noqa: BLE001 - the gross label is advisory.
+        _logger.warning("Gross benchmark symbols unavailable: %s", type(error).__name__)
+        return None
+    return await benchmark_products(store, specification)
 
 
 def _to_summary_response(entry: BacktestResultSummaryView) -> BacktestSummaryResponse:

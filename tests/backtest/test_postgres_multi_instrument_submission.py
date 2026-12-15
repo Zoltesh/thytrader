@@ -101,6 +101,9 @@ def test_multi_instrument_backtest_publishes_one_result(tmp_path: Path) -> None:
             )
             result = await results.load(published.result_fingerprint)
             assert result.summary.initial_equity == "1000"
+            (projection,) = await results.load_projections((published.result_fingerprint,))
+            assert projection.metrics is not None
+            assert projection.metrics.buy_and_hold_product_id == "BTC-USDC"
             again = await submitter.submit(
                 _request(snapshot.strategy_fingerprint, btc, ("ETH-USDC", eth))
             )

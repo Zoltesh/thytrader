@@ -1,8 +1,14 @@
 """Deterministic candle-based stresses; these are assumptions, not queue observations."""
 
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from thytrader.market_data.no_trade import is_no_trade_bar
+
+if TYPE_CHECKING:
+    from thytrader.market_data.models import Candle
 
 
 class ExecutionStress(BaseModel):
@@ -22,6 +28,22 @@ class ExecutionStress(BaseModel):
         default="1", strict=True, pattern=r"^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$"
     )
 
+    max_entry_volume_fraction: str | None = Field(
+        default=None,
+        strict=True,
+        max_length=64,
+        pattern=r"^(?:0|1)(?:\.[0-9]+)?$",
+        exclude_if=lambda value: value is None,
+    )
+
+    @field_validator("max_entry_volume_fraction")
+    @classmethod
+    def bounded_volume_fraction(cls, value: str | None) -> str | None:
+        """A spot entry can participate in up to this fraction of the bar's base volume."""
+        if value is not None and not 0 < Decimal(value) <= 1:
+            raise ValueError("max_entry_volume_fraction must be greater than 0 and at most 1")
+        return value
+
     @field_validator("maker_penetration_bps")
     @classmethod
     def bounded_penetration(cls, value: str) -> str:
@@ -40,8 +62,10 @@ class ExecutionStress(BaseModel):
 
 
 def maker_touched(
-    *, high: Decimal, low: Decimal, price: Decimal, buy: bool, stress: ExecutionStress | None
+    *, candle: Candle, price: Decimal, buy: bool, stress: ExecutionStress | None
 ) -> bool:
     """Require deterministic adverse penetration while executing at the posted limit."""
+    if is_no_trade_bar(candle):
+        return False
     buffer = Decimal(0) if stress is None else Decimal(stress.maker_penetration_bps) / 10_000
-    return low <= price * (1 - buffer) if buy else high >= price * (1 + buffer)
+    return candle.low <= price * (1 - buffer) if buy else candle.high >= price * (1 + buffer)

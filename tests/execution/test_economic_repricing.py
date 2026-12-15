@@ -17,14 +17,15 @@ from thytrader.trading.memory import InMemoryExecutionStore
 from thytrader.trading.models import DeploymentMode, OrderStatus
 
 
-def test_simulated_reprice_expires_when_the_new_price_loses_its_net_margin() -> None:
-    """A once-profitable signal cannot bypass its frozen hurdle by repricing later."""
+@pytest.mark.parametrize(("floor", "accepted"), [("0.6", True), ("0.7", False)])
+def test_simulated_reprice_checks_the_refreshed_target(floor: str, accepted: bool) -> None:
+    """The new 18 entry has a target of 30, giving just under 2/3 net return."""
     original = _strategy()
     strategy = original.model_copy(
         update={
             "entry": original.entry.model_copy(
                 update={
-                    "economic_guard": EconomicEntryGuard(minimum_net_target_return_fraction="0.6")
+                    "economic_guard": EconomicEntryGuard(minimum_net_target_return_fraction=floor)
                 }
             ),
             "execution": original.execution.model_copy(
@@ -44,9 +45,9 @@ def test_simulated_reprice_expires_when_the_new_price_loses_its_net_margin() -> 
         _run(strategy, evaluation_hours=4), strategy, candles
     )
     assert diagnostics.entries_rested == 1
-    assert diagnostics.entries_expired == 1
-    assert diagnostics.entries_repriced == 0
-    assert result.summary.trade_count == 0
+    assert diagnostics.entries_expired == int(not accepted)
+    assert diagnostics.entries_repriced == int(accepted)
+    assert result.summary.trade_count == int(accepted)
 
 
 @pytest.mark.anyio

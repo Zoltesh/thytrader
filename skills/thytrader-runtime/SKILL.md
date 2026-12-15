@@ -519,9 +519,11 @@ resumes put them in each sleeve's outcome `message`.
 ## Working entries (paper and live)
 
 An entry rests as a post-only maker limit for up to `execution.max_entry_wait_bars`; then it is
-always cancelled, and `on_unfilled_entry: reprice` rests a replacement for the remaining quantity
+cancelled, and `on_unfilled_entry: reprice` can replace up to the unfilled quantity
 when the bot may still take risk ([ADR 0150](../../docs/decisions/0150-working-entry-lifecycle-fails-safe.md)).
-A venue-attached take-profit/stop child is protection, never a working entry. A reprice that
+Sizing, fees, exposure and risk admission are checked again at the new quantized price.
+See [working entry checks](references/working-entries.md) for multi-product budgets, partial
+fills and the paper matching model. A venue-attached take-profit/stop child is protection, never a working entry. A reprice that
 cannot go ahead (no maker price, no ATR, a sizing skip, a non-breaker denial, or a replacement
 the venue rejected or cancelled at once) returns the bot to flat with its entry cooldown (a
 pyramid add keeps its position), without a pause; a breaker denial still pauses. A missing maker price when a signal matches skips that bar

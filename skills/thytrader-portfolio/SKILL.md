@@ -56,7 +56,7 @@ most four places (`0.3333` = 33.33%), quote amounts at most eight.
 | Add many sleeves in one revision (all or none) | `uv run thytrader-portfolio add-sleeves --portfolio-id ID --revision N --file sleeves.json --confirm` (a JSON list of `{"strategy_id", "weight_fraction", "note"?}`, or `{"sleeves": [...]}`) |
 | Remove a sleeve | `uv run thytrader-portfolio remove-sleeve --portfolio-id ID --revision N (--sleeve-id X \| --strategy-id SID) --confirm` |
 | Replace every weight | `uv run thytrader-portfolio set-weights --portfolio-id ID --revision N --weight ID=0.4 --weight ID=0.3 [--cash-reserve-fraction 0.2] --confirm` (ID is a sleeve id or its strategy id; name every sleeve once) |
-| Run a portfolio backtest | `uv run thytrader-portfolio backtest --portfolio-id ID --maker-fee-rate 0.004 --taker-fee-rate 0.006 --fixed-slippage-bps 5 [--spread-bps 10] [--revision N] [--evaluation-start ISO --evaluation-end ISO] [--datasets-file PATH] [--wait] --confirm` |
+| Run a portfolio backtest | `uv run thytrader-portfolio backtest --portfolio-id ID --maker-fee-rate 0.004 --taker-fee-rate 0.006 --fixed-slippage-bps 5 [--spread-bps 10] [--shared-account] [--volume-fee-schedule-file PATH] [--execution-stress-file PATH] [--revision N] [--evaluation-start ISO --evaluation-end ISO] [--datasets-file PATH] [--wait] --confirm` |
 | Poll a job or show a result | `uv run thytrader-portfolio show-backtest --portfolio-id ID (--job-id J \| --result-fingerprint F) [--full-curve]` |
 | List stored results and recent jobs | `uv run thytrader-portfolio list-backtests --portfolio-id ID [--limit 10]` |
 | Read the journal | `uv run thytrader-portfolio journal --portfolio-id ID [--limit 50] [--cursor C]` |
@@ -259,9 +259,14 @@ result has the combined `equity_curve` (thinned to 200 points unless `--full-cur
 Calmar, volatility; rf 0), per-sleeve `contribution_fraction` (sums to the total return) and
 standalone return, pairwise `correlation` plus `correlation_to_rest`, `overlap`
 (`same_asset_fraction`, `long_together_fraction`), the equal-weight `basket` buy-and-hold, every
-child `run_fingerprint`/`result_fingerprint`, and `disclosures`. State the disclosure when you
-report numbers: sleeves are simulated independently on fixed capital slices; portfolio-level caps
-and cross-sleeve interactions are **not simulated**. Fills are simulated from candles.
+child `run_fingerprint`/`result_fingerprint`, and `disclosures`. The combined summary always
+uses independent fixed allocations. Portfolio caps and shared volume are not simulated
+in that baseline. State this limitation when reporting it. Fills are simulated from candles.
+
+Use `--shared-account` for a second simulation sharing portfolio exposure and loss limits.
+`--volume-fee-schedule-file` also enables it and shares rolling spot turnover. Read
+`account_replay` separately from the baseline. The two runs can have different trade counts
+and drawdowns. See [account replay](references/account-replay.md) for inputs and examples.
 
 ## Unknown current accounting
 

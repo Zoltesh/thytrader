@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 import pytest
 
 from tests.http_fakes import json_urlopen_response, matching_ready_payload, stale_ready_payload
+from thytrader.portfolios.backtest import PortfolioBacktestRequest
 from thytrader.portfolios.cli import main
 from thytrader.portfolios.models import PortfolioCreateRequest
 
@@ -286,6 +287,46 @@ def test_backtest_queues_and_show_backtest_returns_the_job(
     )
     assert code == 0
     assert "result" not in json.loads(out)
+
+
+def test_optional_account_and_cost_files_are_sent_to_the_worker(
+    capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Forward both optional files without persisting account-specific defaults."""
+    fees = tmp_path / "fees.json"
+    stress = tmp_path / "stress.json"
+    tier = {"minimum_volume": "100", "maker_fee_rate": "0", "taker_fee_rate": "0.001"}
+    fees.write_text(json.dumps({"tiers": [tier]}))
+    stress.write_text(json.dumps({"max_entry_volume_fraction": "0.1"}))
+    endpoint = f"POST /api/v1/portfolios/{_PID}/backtests"
+    code, _, recorder = _run(
+        [
+            "backtest",
+            "--portfolio-id",
+            _PID,
+            "--maker-fee-rate",
+            "0.004",
+            "--taker-fee-rate",
+            "0.006",
+            "--fixed-slippage-bps",
+            "5",
+            "--shared-account",
+            "--volume-fee-schedule-file",
+            str(fees),
+            "--execution-stress-file",
+            str(stress),
+            "--confirm",
+        ],
+        {endpoint: {"job": {}, "sleeves": []}},
+        capsys,
+    )
+    assert code == 0
+    request = PortfolioBacktestRequest.model_validate(recorder.bodies[endpoint])
+    assert request.shared_account is True
+    assert request.volume_fee_schedule is not None
+    assert request.volume_fee_schedule.tiers[0].model_dump() == tier
+    assert request.execution_stress is not None
+    assert request.execution_stress.max_entry_volume_fraction == "0.1"
 
 
 def test_reads_fail_closed_on_a_stale_image(capsys: pytest.CaptureFixture[str]) -> None:

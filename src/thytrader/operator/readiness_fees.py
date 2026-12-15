@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from thytrader.decimal_text import canonical_decimal
 from thytrader.exchanges.read_errors import ExchangeReadError, ExchangeReadFailure
+from thytrader.market_data.instrument_ids import is_futures_product_id
 from thytrader.operator.readiness_account import _ZERO, _product_quote
 from thytrader.operator.readiness_models import (
     ReadinessFeeEvidence,
@@ -20,7 +22,7 @@ from thytrader.trading.lifecycle import occupies_running_slot
 from thytrader.trading.models import Deployment, DeploymentMode, DeploymentSnapshot
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Mapping, Sequence
     from uuid import UUID
 
     from thytrader.exchanges.fees import FeeProfile
@@ -28,16 +30,94 @@ if TYPE_CHECKING:
     from thytrader.risk.models import ActiveRiskPolicy
 
 
-async def _account_fee_profile(
-    portfolio: PortfolioService,
+@dataclass(frozen=True, slots=True)
+class _AccountFeeSchedules:
+    """Loaded spot and/or futures fee schedules for the scoped paper books."""
+
+    spot_profile: FeeProfile | None
+    spot_failure: ExchangeReadFailure | None
+    futures_profile: FeeProfile | None
+    futures_failure: ExchangeReadFailure | None
+    need_spot: bool
+    need_futures: bool
+
+    def for_product(self, product_id: str) -> FeeProfile | None:
+        """Select the schedule matching one product without cross-product fallback."""
+        return self.futures_profile if is_futures_product_id(product_id) else self.spot_profile
+
+    @property
+    def summary_profile(self) -> FeeProfile | None:
+        """Return the representative schedule for top-level evidence fields."""
+        return self.spot_profile if self.need_spot else self.futures_profile
+
+    @property
+    def read_failed(self) -> bool:
+        """Return whether any required fee schedule could not be read."""
+        return (self.need_spot and self.spot_profile is None) or (
+            self.need_futures and self.futures_profile is None
+        )
+
+    @property
+    def failure(self) -> ExchangeReadFailure | None:
+        """Return the first typed failure among required fee schedules."""
+        if self.need_spot and self.spot_profile is None:
+            return self.spot_failure
+        if self.need_futures and self.futures_profile is None:
+            return self.futures_failure
+        return None
+
+
+async def _read_fee_profile(
+    reader: Callable[[], Awaitable[FeeProfile]],
 ) -> tuple[FeeProfile | None, ExchangeReadFailure | None]:
-    """Read account fee evidence, or return a failure without inventing rates."""
+    """Read one account fee schedule, or return a failure without inventing rates."""
     try:
-        return await portfolio.get_fee_profile(), None
+        return await reader(), None
     except ExchangeReadError as error:
         return None, error.failure
     except Exception:  # noqa: BLE001 - provider failures are redacted at this boundary.
         return None, None
+
+
+async def _account_fee_profile(
+    portfolio: PortfolioService,
+) -> tuple[FeeProfile | None, ExchangeReadFailure | None]:
+    """Read spot account fee evidence, or return a failure without inventing rates."""
+    return await _read_fee_profile(portfolio.get_fee_profile)
+
+
+async def _account_futures_fee_profile(
+    portfolio: PortfolioService,
+) -> tuple[FeeProfile | None, ExchangeReadFailure | None]:
+    """Read futures account fee evidence, or return a failure without inventing rates."""
+    return await _read_fee_profile(portfolio.get_futures_fee_profile)
+
+
+async def _load_fee_schedules(
+    portfolio: PortfolioService,
+    *,
+    has_spot_paper: bool,
+    has_futures_paper: bool,
+) -> _AccountFeeSchedules:
+    """Fetch only the fee schedules needed for the active paper books."""
+    need_spot = portfolio.demo or not has_futures_paper or has_spot_paper
+    need_futures = not portfolio.demo and has_futures_paper
+    spot_profile: FeeProfile | None = None
+    spot_failure: ExchangeReadFailure | None = None
+    if need_spot:
+        spot_profile, spot_failure = await _account_fee_profile(portfolio)
+    futures_profile: FeeProfile | None = None
+    futures_failure: ExchangeReadFailure | None = None
+    if need_futures:
+        futures_profile, futures_failure = await _account_futures_fee_profile(portfolio)
+    return _AccountFeeSchedules(
+        spot_profile=spot_profile,
+        spot_failure=spot_failure,
+        futures_profile=futures_profile,
+        futures_failure=futures_failure,
+        need_spot=need_spot,
+        need_futures=need_futures,
+    )
 
 
 def _paper_fee_gap(
@@ -72,28 +152,48 @@ def _paper_fee_gap(
     )
 
 
+def _unavailable_fee_detail(*, spot_missing: bool, futures_missing: bool) -> str:
+    """Name which account fee schedule(s) could not be read."""
+    if spot_missing and futures_missing:
+        return (
+            "Account spot and futures fee evidence is unavailable, so paper fee assumptions "
+            "were listed but not judged; no comparison was invented."
+        )
+    if futures_missing:
+        return (
+            "Account futures fee evidence is unavailable, so paper futures fee assumptions "
+            "were listed but not judged; no comparison was invented."
+        )
+    return (
+        "Account fee evidence is unavailable, so paper fee assumptions were "
+        "listed but not judged; no comparison was invented."
+    )
+
+
 def _record_fee_findings(
     findings: list[ReadinessFinding],
     *,
-    compared: int,
-    profile: FeeProfile | None,
+    spot_missing: bool,
+    futures_missing: bool,
     optimistic: Sequence[ReadinessFeeGapRow],
 ) -> None:
     """Disclose missing fee evidence or paper assumptions cheaper than the account."""
-    if profile is None and compared:
+    if spot_missing or futures_missing:
         findings.append(
             ReadinessFinding(
                 reason_code="FEE_EVIDENCE_UNAVAILABLE",
                 severity=ReadinessSeverity.UNKNOWN,
-                detail=(
-                    "Account fee evidence is unavailable, so paper fee assumptions were "
-                    "listed but not judged; no comparison was invented."
+                detail=_unavailable_fee_detail(
+                    spot_missing=spot_missing, futures_missing=futures_missing
                 ),
             )
         )
     if not optimistic:
         return
-    worst = max(optimistic, key=lambda item: Decimal(item.maker_gap or "0"))
+    worst = max(
+        optimistic,
+        key=lambda item: max(Decimal(item.maker_gap or "0"), Decimal(item.taker_gap or "0")),
+    )
     findings.append(
         ReadinessFinding(
             reason_code="PAPER_FEE_ASSUMPTION_MORE_OPTIMISTIC",
@@ -115,42 +215,65 @@ async def _fee_evidence(
     snapshots: Mapping[UUID, DeploymentSnapshot],
     findings: list[ReadinessFinding],
 ) -> ReadinessFeeEvidence:
-    """Compare running and paused paper fee assumptions with the account's reported rates.
+    """Compare running and paused paper fee assumptions with each product's reported schedule.
 
-    A stopped book never fills again, so its stored rates cannot distort paper results.
+    Spot paper books compare against the spot fee schedule and futures paper books against
+    the futures fee schedule. Missing evidence for either schedule is disclosed explicitly
+    without falling back to the other. A stopped book never fills again, so its stored
+    rates cannot distort paper results.
     """
-    profile, failure = await _account_fee_profile(portfolio)
     active = tuple(
         snapshot for snapshot in snapshots.values() if occupies_running_slot(snapshot.deployment)
     )
+    paper_active = tuple(
+        snapshot.deployment
+        for snapshot in active
+        if snapshot.deployment.mode is DeploymentMode.PAPER
+    )
+    has_futures_paper = any(is_futures_product_id(item.product_id) for item in paper_active)
+    has_spot_paper = any(not is_futures_product_id(item.product_id) for item in paper_active)
+    schedules = await _load_fee_schedules(
+        portfolio, has_spot_paper=has_spot_paper, has_futures_paper=has_futures_paper
+    )
     gaps = tuple(
         row
-        for snapshot in active
-        if (row := _paper_fee_gap(snapshot.deployment, profile, demo=portfolio.demo)) is not None
+        for deployment in paper_active
+        if (
+            row := _paper_fee_gap(
+                deployment,
+                schedules.for_product(deployment.product_id),
+                demo=portfolio.demo,
+            )
+        )
+        is not None
     )
     optimistic = tuple(row for row in gaps if row.more_optimistic)
     defaulting = sum(
         1
-        for snapshot in active
-        if snapshot.deployment.mode is DeploymentMode.PAPER
-        and (
-            snapshot.deployment.paper_maker_fee_rate is None
-            or snapshot.deployment.paper_taker_fee_rate is None
-        )
+        for deployment in paper_active
+        if deployment.paper_maker_fee_rate is None or deployment.paper_taker_fee_rate is None
     )
-    _record_fee_findings(findings, compared=len(gaps), profile=profile, optimistic=optimistic)
+    _record_fee_findings(
+        findings,
+        spot_missing=schedules.need_spot and has_spot_paper and schedules.spot_profile is None,
+        futures_missing=(
+            schedules.need_futures and has_futures_paper and schedules.futures_profile is None
+        ),
+        optimistic=optimistic,
+    )
+    summary = schedules.summary_profile
     return ReadinessFeeEvidence(
         account_maker_fee_rate=(
-            None if profile is None else canonical_decimal(profile.maker_fee_rate)
+            None if summary is None else canonical_decimal(summary.maker_fee_rate)
         ),
         account_taker_fee_rate=(
-            None if profile is None else canonical_decimal(profile.taker_fee_rate)
+            None if summary is None else canonical_decimal(summary.taker_fee_rate)
         ),
-        account_fee_tier=None if profile is None else profile.fee_tier,
-        account_as_of=None if profile is None else profile.as_of,
+        account_fee_tier=None if summary is None else summary.fee_tier,
+        account_as_of=None if summary is None else summary.as_of,
         demo=portfolio.demo,
-        unavailable_reason=None if profile is not None else "read_failure",
-        read_failure=failure,
+        unavailable_reason="read_failure" if schedules.read_failed else None,
+        read_failure=schedules.failure,
         paper_books_compared=len(gaps),
         paper_books_defaulting_rates=defaulting,
         optimistic_books=optimistic,

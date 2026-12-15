@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING
 
 from thytrader.backtest.broker import FillModel
 from thytrader.backtest.metrics import series_ratio_metrics
+from thytrader.backtest.volume_fees import benchmark_rates
 from thytrader.decimal_text import canonical_decimal
 from thytrader.market_data.models import parse_candle_interval
 from thytrader.portfolios.backtest import (
@@ -535,11 +536,12 @@ def equal_weight_basket(
     if tuple(item.source.product_id for item in inputs) != expected:
         raise PortfolioCombinationError("Basket inputs do not match the sleeves' products.")
     share = invested / len(inputs)
+    rates = benchmark_rates(plan.costs, window.start, window.end, invested=invested)
     legs: list[BasketLeg] = []
     curves: list[tuple[SleeveMark, ...]] = []
     fees = _ZERO
     for item in inputs:
-        leg, marks, leg_fees = _basket_leg(plan, item, window, share=share)
+        leg, marks, leg_fees = _basket_leg(plan, item, window, share=share, rates=rates)
         legs.append(leg)
         fees += leg_fees
         initial = SleeveMark(equity=share, cash=share, base_quantity=_ZERO)
@@ -563,20 +565,25 @@ def equal_weight_basket(
 
 
 def _basket_leg(
-    plan: PortfolioBacktestPlan, item: BasketInput, window: _Window, *, share: Decimal
+    plan: PortfolioBacktestPlan,
+    item: BasketInput,
+    window: _Window,
+    *,
+    share: Decimal,
+    rates: tuple[Decimal, Decimal],
 ) -> tuple[BasketLeg, tuple[tuple[datetime, SleeveMark], ...], Decimal]:
     """Price one basket product: taker entry at the first open, taker exit at ``end``'s open."""
     bar = _bar(item.source.timeframe)
     evaluation, terminal = _basket_candles(item, window.start, window.end, bar)
     fill_model = FillModel(Decimal(plan.costs.spread_bps))
-    taker = Decimal(plan.costs.taker_fee_rate)
+    taker, exit_rate = rates
     slippage = Decimal(plan.costs.fixed_slippage_bps)
     entry = fill_model.taker_buy(evaluation[0].open, slippage)
     entry_notional = share / (_ONE + taker)
     quantity = entry_notional / entry.price
     exit_quote = fill_model.taker_sell(terminal.open, slippage)
     exit_notional = quantity * exit_quote.price
-    exit_fee = exit_notional * taker
+    exit_fee = exit_notional * exit_rate
     final = exit_notional - exit_fee
     marks: dict[datetime, SleeveMark] = {}
     for candle in evaluation:

@@ -342,3 +342,12 @@ def test_downsample_keeps_endpoints_and_extremes() -> None:
     assert min(equities) in kept
     assert max(equities) in kept
     assert downsample_curve(points[:10], 50) == points[:10]
+
+
+def test_downsample_preserves_the_worst_percentage_loss_after_a_higher_peak() -> None:
+    """The second trough is higher in dollars but has the larger drawdown."""
+    points = tuple(
+        PortfolioEquityPoint(at=_S + _HOUR * index, equity=value, basket_equity="100")
+        for index, value in enumerate(("100", "80", "200", "150", "200"))
+    )
+    assert [p.equity for p in downsample_curve(points, 4)] == ["100", "200", "150", "200"]

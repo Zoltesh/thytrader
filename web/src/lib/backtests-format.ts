@@ -4,10 +4,33 @@
  * request field. Re-exported by `backtests.ts`.
  */
 import { compareDecimalStrings, formatPercent as formatExactPercent, formatUsd } from './portfolio';
-import type { BacktestFill, CostAssumptions } from './backtests-types';
+import type { BacktestFill, BacktestPerformanceMetrics, CostAssumptions } from './backtests-types';
 
 export function formatPercent(fraction: string): string {
 	return formatExactPercent(fraction);
+}
+
+/** Time invested as a fraction, and average simultaneous positions as a count. */
+export function exposureReadout(
+	metrics: Pick<BacktestPerformanceMetrics, 'exposure_fraction' | 'time_in_market_fraction'>
+): { timeInvested: string | null; averagePositions: string } {
+	const time =
+		metrics.time_in_market_fraction ??
+		(compareDecimalStrings(metrics.exposure_fraction, '1') > 0 ? null : metrics.exposure_fraction);
+	return { timeInvested: time, averagePositions: metrics.exposure_fraction };
+}
+
+/** Gross mark-to-mark label. Names the symbol when the covered set is known. */
+export function grossBenchmarkLabel(
+	metrics: Pick<
+		BacktestPerformanceMetrics,
+		'buy_and_hold_return_fraction' | 'buy_and_hold_product_id'
+	>
+): string {
+	const fraction = metrics.buy_and_hold_return_fraction;
+	if (!fraction) return 'BH N/A';
+	const symbol = metrics.buy_and_hold_product_id ? `${metrics.buy_and_hold_product_id} ` : '';
+	return `BH ${symbol}${formatPercent(fraction)}`;
 }
 
 export function shortFingerprint(fingerprint: string): string {
@@ -53,7 +76,16 @@ export function formatPublishedCosts(costs?: CostAssumptions | null): string {
 	const slippage = isRecordedDecimal(costs.fixed_slippage_bps)
 		? `fixed slippage ${costs.fixed_slippage_bps} bps on taker exits`
 		: 'fixed_slippage_bps not recorded';
-	return `${maker} · ${taker} · ${slippage} (modeled research-run cost assumptions, not observed Coinbase fees)`;
+	const tiers = costs.volume_fee_schedule?.tiers;
+	const base = tiers?.length ? 'base ' : '';
+	const parts = [`${base}${maker}`, `${base}${taker}`, slippage];
+	if (tiers?.length) parts.push('rates vary with trailing 30-day spot volume');
+	if (isRecordedDecimal(costs.fee_per_contract)) {
+		parts.push(`${costs.fee_per_contract} USD per contract per side`);
+	}
+	const cap = costs.execution_stress?.max_entry_volume_fraction;
+	if (isRecordedDecimal(cap)) parts.push(`entry cap ${formatDisplayFeeRate(cap)} of bar volume`);
+	return `${parts.join(' · ')} (modeled research-run cost assumptions, not observed Coinbase fees)`;
 }
 
 /**
