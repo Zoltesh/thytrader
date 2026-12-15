@@ -50,8 +50,8 @@ async def test_websocket_feed_connects_receives_ticker_and_records_audit_events(
             ],
         }
         await websocket.send(json.dumps(ticker_payload))
-        # Keep connection open briefly
-        await asyncio.sleep(0.5)
+        # The server can close as soon as the test stops the feed.
+        await stop.wait()
 
     audit_store = InMemoryAuditEventStore()
 
@@ -77,15 +77,16 @@ async def test_websocket_feed_connects_receives_ticker_and_records_audit_events(
                 break
             await asyncio.sleep(0.05)
 
-        assert len(received_tickers) == 1
-        t = received_tickers[0]
-        assert t.product_id == "BTC-USD"
-        assert t.price == Decimal("65000.50")
-        assert feed.state == WebSocketConnectionState.CONNECTED
-        assert feed.last_ticker is not None
-
-        stop.set()
-        await task
+        try:
+            assert len(received_tickers) == 1
+            t = received_tickers[0]
+            assert t.product_id == "BTC-USD"
+            assert t.price == Decimal("65000.50")
+            assert feed.state == WebSocketConnectionState.CONNECTED
+            assert feed.last_ticker is not None
+        finally:
+            stop.set()
+            await task
 
     events = await audit_store.list_recent(limit=20)
     assert len(events) >= 2
@@ -100,8 +101,8 @@ async def test_websocket_feed_heartbeat_timeout_transitions_to_stale() -> None:
     async def silent_handler(websocket: ServerConnection) -> None:
         await websocket.recv()
         await websocket.recv()
-        # Stay silent to trigger heartbeat timeout
-        await asyncio.sleep(1.0)
+        # Stay silent until the feed times out and closes the connection.
+        await websocket.wait_closed()
 
     audit_store = InMemoryAuditEventStore()
 
@@ -146,7 +147,7 @@ async def test_websocket_feed_reconnects_with_backoff_after_drop() -> None:
         # Second connection stays open quietly until stop
         await websocket.recv()
         await websocket.recv()
-        await asyncio.sleep(2.0)
+        await stop.wait()
 
     audit_store = InMemoryAuditEventStore()
 
@@ -248,7 +249,7 @@ async def test_websocket_feed_ignores_malformed_messages() -> None:
                 }
             )
         )
-        await asyncio.sleep(1.0)
+        await stop.wait()
 
     audit_store = InMemoryAuditEventStore()
 
@@ -291,7 +292,7 @@ async def test_websocket_feed_parses_heartbeat_messages() -> None:
         await websocket.send(
             json.dumps({"channel": "heartbeats", "events": [{"heartbeat_counter": 42}]})
         )
-        await asyncio.sleep(1.0)
+        await stop.wait()
 
     audit_store = InMemoryAuditEventStore()
 
@@ -398,7 +399,7 @@ async def test_websocket_feed_timeout_after_heartbeat_grows_backoff() -> None:
         await websocket.send(
             json.dumps({"channel": "heartbeats", "events": [{"heartbeat_counter": 1}]})
         )
-        await asyncio.sleep(0.5)
+        await websocket.wait_closed()
 
     async with serve(heartbeat_then_silence, "127.0.0.1", 0) as server:
         sockets = list(server.sockets)

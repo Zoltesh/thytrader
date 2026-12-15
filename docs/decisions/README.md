@@ -76,7 +76,7 @@ the earlier record’s status here and in its header. Number 0067 was never assi
 | [0060](0060-multi-book-deployment-api.md) | Multi-book deployment HTTP, operator books, and product-tagged orders/fills | Accepted |
 | [0061](0061-application-trust-boundary.md) | Application trust boundary: installation Bearer auth, Host/Origin, CSRF session | Accepted |
 | [0062](0062-research-paper-semantics-audit-stage-4.md) | Audit stage 4: v4 causal maker engine, runtime clock/indicator parity, truthful OOS fields, dataset numeric identity | Accepted — superseded in part by 0083 |
-| [0063](0063-stage-5-release-discipline-ci-risk-defaults-rate-budget.md) | Tracked CI, production web target, live-arming publication gate, optional absolute risk caps, purpose-aware order-rate budget | Accepted |
+| [0063](0063-stage-5-release-discipline-ci-risk-defaults-rate-budget.md) | Tracked CI, production web target, live-arming publication gate, optional absolute risk caps, purpose-aware order-rate budget | Accepted — CI amended by [0155](0155-parallel-ci.md) |
 | [0064](0064-deployment-http-lifecycle-and-breaker-latch-reset.md) | Deployment HTTP ADR 0058 fields, explicit breaker latch reset, operator-chat parity | Accepted |
 | [0065](0065-deployment-capital-accounting-http.md) | Deployment `capital` block on HTTP; ledger cash vs allocated/venue quote | Accepted |
 | [0066](0066-research-ops-contract-v4.md) | Research ops-contract v25 advertises `thytrader-bar-backtest-v4`; stale v1–v3-only 422 hints rebuild | Accepted — superseded in part by 0083 |
@@ -168,6 +168,7 @@ the earlier record’s status here and in its header. Number 0067 was never assi
 | [0152](0152-desk-integrity-and-discretionary-paper-bars.md) | Desk rows stay readable (negative pool cash after a loss past the pool, validated saves, `DESK_UNREADABLE` for a bad row), resuming a live desk needs the live acknowledgement, desk placement binds risk market data and reserves the whole allocation, desk book values wait for complete fills, entries never raise triggered-stop alerts, and paper discretionary bars are stop-first from the placement bar with performance refreshed | Accepted |
 | [0153](0153-worker-robustness-marks-leases-claims-runtime-state.md) | Daily-loss marks only for held inventory, a failed mark stays unknown; supervision candle windows per book anchor; alert claims stamped at each send; lease holders unique per process and order intents refused once another worker holds the book; a cleanly stopped worker releases its leases; the runtime report reads each book in one coherent read so a settled flat book reads flat | Accepted |
 | [0154](0154-execution-parity-and-fee-replay.md) | Executable orders, shared spot exposure and replay of rolling fee tiers | Accepted — amends 0083, 0088, and 0095 |
+| [0155](0155-parallel-ci.md) | Parallel CI with isolated PostgreSQL workers and browser tests against the production build | Accepted — amends 0063 |
 
 ## Status values
 

@@ -1,7 +1,8 @@
 """Private disposable PostgreSQL coverage for monotone observations and delivery CAS.
 
-THYTRADER_TEST_DATABASE_URL must identify a loopback test database, never port5439.
-Each test receives its own disposable migrated database, including downgrade tests.
+THYTRADER_TEST_DATABASE_URL must identify a loopback test database, never port 5439.
+Each test receives its own disposable database cloned from a template that real Alembic
+migrated to head in this pytest process. Downgrade tests run on that private copy.
 """
 
 from __future__ import annotations
@@ -40,7 +41,7 @@ from tests.execution_worker.test_stopped_failure_recovery import (
     assert_a_same_cycle_failure_wins_the_maintenance_tie,
     assert_stopped_maintenance_resolves_with_its_note,
 )
-from tests.persistence.test_migration_0048_strategy_root import _alembic, scratch_database
+from tests.persistence.test_migration_0048_strategy_root import _alembic
 from thytrader.alerts.models import (
     AlertCheck,
     AlertCode,
@@ -70,7 +71,6 @@ if TYPE_CHECKING:
     from thytrader.alerts.models import OperatorAlert
     from thytrader.alerts.store import AlertChange
 
-__all__ = ["scratch_database"]
 _URL = os.getenv("THYTRADER_TEST_DATABASE_URL")
 _NOW = datetime(2026, 10, 6, 12, tzinfo=UTC)
 pytestmark = [
@@ -81,7 +81,7 @@ pytestmark = [
 
 @pytest.fixture(autouse=True)
 def private_target() -> None:
-    """Validate the parent before the shared scratch fixture creates any database."""
+    """Keep alert tests bound to a private test database."""
     if _URL is None:
         raise AssertionError("Private alert test DB required.")
     parsed = urlsplit(_URL)
@@ -95,14 +95,12 @@ def private_target() -> None:
 
 @pytest.fixture
 async def store(
-    scratch_database: str, monkeypatch: pytest.MonkeyPatch
+    migrated_database: str, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncIterator[PostgresAlertStore]:
-    """Migrate an owned database; no shared tables are cleared or downgraded."""
+    """Use an owned database at head; no shared tables are cleared or downgraded."""
     # Suite autouse guards disable dotenv/credentials. Set only this private URL.
-    monkeypatch.setenv("THYTRADER_DATABASE_URL", scratch_database)
-    migrated = await asyncio.to_thread(_alembic, scratch_database, "head")
-    assert migrated.returncode == 0, migrated.stderr
-    engine = create_engine(SecretStr(scratch_database))
+    monkeypatch.setenv("THYTRADER_DATABASE_URL", migrated_database)
+    engine = create_engine(SecretStr(migrated_database))
     try:
         yield PostgresAlertStore(engine)
     finally:
@@ -122,10 +120,10 @@ def _finding() -> SupervisionFinding:
 
 @pytest.mark.parametrize("finish_status", ["delivered", "failed"])
 async def test_postgres_disabled_observer_preserves_other_engine_claim(
-    store: PostgresAlertStore, scratch_database: str, finish_status: str
+    store: PostgresAlertStore, migrated_database: str, finish_status: str
 ) -> None:
     """Distinct engines with different provider views do not overlap active send claims."""
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         await assert_disabled_preserves_active_claim(
             store, PostgresAlertStore(engine), finish_status=finish_status
@@ -136,7 +134,7 @@ async def test_postgres_disabled_observer_preserves_other_engine_claim(
 
 async def test_postgres_dedup_restart_watermark_and_out_of_order_recovery(
     store: PostgresAlertStore,
-    scratch_database: str,
+    migrated_database: str,
 ) -> None:
     """Concurrent dedup and persistent healthy watermarks survive repository reconstruction."""
     finding = _finding()
@@ -161,7 +159,7 @@ async def test_postgres_dedup_restart_watermark_and_out_of_order_recovery(
     )
     assert not any(row.subject == finding.subject for row in await store.list_open_alerts())
     # New engine/repository on the same isolated database: no process-local watermark.
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         rebuilt = PostgresAlertStore(engine)
         result = await rebuilt.apply_observations(
@@ -369,7 +367,7 @@ async def test_postgres_deleted_book_keeps_alert_history_and_requires_authoritat
 
 async def test_postgres_failure_threshold_and_fenced_pause_survive_engine_restart(
     store: PostgresAlertStore,
-    scratch_database: str,
+    migrated_database: str,
 ) -> None:
     """Persist the actual worker pause in PostgreSQL, then rebuild both repositories."""
     execution = PostgresExecutionStore(store._engine)
@@ -393,7 +391,7 @@ async def test_postgres_failure_threshold_and_fenced_pause_survive_engine_restar
     await _pause_repeatedly_failing_books(
         execution, application, deployments=(book,), consecutive_failure_cycles=3
     )
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         rebuilt_execution = PostgresExecutionStore(engine)
         rebuilt_alerts = PostgresAlertStore(engine)
@@ -479,14 +477,14 @@ async def test_a_pre_0081_sent_row_is_not_re_paged_in_postgres(store: PostgresAl
 
 async def test_reserved_migration_0066_roundtrip_on_private_database(
     store: PostgresAlertStore,
-    scratch_database: str,
+    migrated_database: str,
 ) -> None:
     """The extended reserved migration upgrades/downgrades with its actual DDL, not create_all."""
     downgraded = await asyncio.to_thread(
-        _alembic, scratch_database, "risk0065", operation="downgrade"
+        _alembic, migrated_database, "risk0065", operation="downgrade"
     )
     assert downgraded.returncode == 0, downgraded.stderr
-    upgraded = await asyncio.to_thread(_alembic, scratch_database, "head")
+    upgraded = await asyncio.to_thread(_alembic, migrated_database, "head")
     assert upgraded.returncode == 0, upgraded.stderr
     change = await store.record(_finding(), now=_NOW)
     assert change.created
@@ -514,10 +512,10 @@ async def test_stopped_maintenance_watermark_holds_in_postgres(
 
 
 async def test_migration_0082_charges_sent_attempts_to_their_coverage(
-    store: PostgresAlertStore, scratch_database: str
+    store: PostgresAlertStore, migrated_database: str
 ) -> None:
     """A sent row's attempts move to its covered severity; an unsent row starts at zero."""
-    downgraded = await asyncio.to_thread(_alembic, scratch_database, "0081", operation="downgrade")
+    downgraded = await asyncio.to_thread(_alembic, migrated_database, "0081", operation="downgrade")
     assert downgraded.returncode == 0, downgraded.stderr
     sent, unsent = uuid4(), uuid4()
     async with store._engine.begin() as connection:
@@ -537,7 +535,7 @@ async def test_migration_0082_charges_sent_attempts_to_their_coverage(
                     "covered": covered,
                 },
             )
-    upgraded = await asyncio.to_thread(_alembic, scratch_database, "head")
+    upgraded = await asyncio.to_thread(_alembic, migrated_database, "head")
     assert upgraded.returncode == 0, upgraded.stderr
     rows = {row.id: row for row in await store.list_open_alerts()}
     assert (rows[sent].warning_attempts, rows[sent].critical_attempts) == (5, 0)

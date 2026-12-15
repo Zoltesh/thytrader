@@ -11,9 +11,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
-    name: Backend (pytest, ruff, ty)
+  python-checks:
+    name: Python lint and types
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.1.0
+        with:
+          enable-cache: true
+      - run: uv sync --locked --all-extras --dev --group ci
+      - run: uv run --no-sync ruff check .
+      - run: uv run --no-sync ruff format --check .
+      - run: uv run --no-sync ty check
+
+  pytest:
+    name: pytest (${{ matrix.suite }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { suite: api, workers: 4 }
+          - { suite: database, workers: 4 }
+          - { suite: operations, workers: 4 }
+          - { suite: migrations, workers: 4 }
+          - { suite: research-worker, workers: 3 }
+          - { suite: markets, workers: 4 }
+          - { suite: execution, workers: 4 }
+          - { suite: core, workers: 4 }
     services:
       postgres:
         image: postgres:17-alpine
@@ -24,96 +49,144 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U thytrader -d thytrader"
-          --health-interval 5s
+          --tmpfs /var/lib/postgresql/data:rw
+          --health-cmd "pg_isready -h 127.0.0.1 -U thytrader -d thytrader_ci_test"
+          --health-interval 1s
           --health-timeout 3s
-          --health-retries 10
+          --health-retries 15
+    env:
+      THYTRADER_CI_DATABASE_URL: postgresql+asyncpg://thytrader:thytrader-ci-only@127.0.0.1:5432/thytrader_ci_test
+      WORKERS: ${{ matrix.workers }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.1.0
+      - uses: astral-sh/setup-uv@v10.1.0
         with:
           enable-cache: true
-
-      - name: Sync dependencies
-        run: uv sync --all-extras --dev
+      - run: uv sync --locked --all-extras --dev --group ci
 
       - name: Apply Alembic migrations
-        env:
-          THYTRADER_DATABASE_URL: postgresql+asyncpg://thytrader:thytrader-ci-only@localhost:5432/thytrader_ci_test
-        run: uv run alembic upgrade head
+        run: THYTRADER_DATABASE_URL="$THYTRADER_CI_DATABASE_URL" uv run --no-sync alembic upgrade head
 
-      # Fails when SQLAlchemy metadata (persistence/tables) drifts from what the
-      # migrations create, including column/table comments.
       - name: Check Alembic metadata drift
+        if: matrix.suite == 'migrations'
+        run: THYTRADER_DATABASE_URL="$THYTRADER_CI_DATABASE_URL" uv run --no-sync alembic check
+
+      # Even tests that truncate tables get independent state on each worker.
+      # tests.ci directs both test URLs to the copy before collection. Leave
+      # THYTRADER_DATABASE_URL unset so unconfigured Settings tests stay meaningful.
+      - name: Clone the migrated database per worker
         env:
-          THYTRADER_DATABASE_URL: postgresql+asyncpg://thytrader:thytrader-ci-only@localhost:5432/thytrader_ci_test
-        run: uv run alembic check
+          POSTGRES_ID: ${{ job.services.postgres.id }}
+        run: |
+          for ((i=0; i<WORKERS; i++)); do
+            docker exec "$POSTGRES_ID" createdb -U thytrader -T thytrader_ci_test "thytrader_ci_test_gw$i"
+          done
 
-      # THYTRADER_DATABASE_URL (the application's own default) is deliberately not set
-      # here: several tests assert unconfigured-database behavior and would break if
-      # Settings() picked up an ambient database URL. Only the two test-scoped
-      # variables below are set, so the PostgreSQL-backed suites run instead of skip.
-      - name: pytest (PostgreSQL-backed suites run, not skipped)
+      - name: Run pytest with PostgreSQL
         env:
-          THYTRADER_TEST_DATABASE_URL: postgresql+asyncpg://thytrader:thytrader-ci-only@localhost:5432/thytrader_ci_test
-          THYTRADER_INTEGRATION_DATABASE_URL: postgresql+asyncpg://thytrader:thytrader-ci-only@localhost:5432/thytrader_ci_test
-        run: uv run pytest
+          SUITE: ${{ matrix.suite }}
+        run: >-
+          uv run --no-sync python -m pytest -p tests.ci --ci-suite "$SUITE"
+          -n "$WORKERS" --dist worksteal --max-worker-restart=0 --durations=10 -q
 
-      - name: ruff check
-        run: uv run ruff check .
-
-      - name: ruff format --check
-        run: uv run ruff format --check .
-
-      - name: ty check
-        run: uv run ty check
-
-  frontend:
-    name: Frontend (lint, check, unit + browser tests, build)
+  web-checks:
+    name: Web (${{ matrix.task }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [lint, check]
+    defaults:
+      run:
+        working-directory: web
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v10.1.0
-        with:
-          enable-cache: true
-
-      - name: Sync backend dependencies
-        run: uv sync --all-extras --dev
-
       - uses: actions/setup-node@v4
         with:
           node-version-file: web/.nvmrc
           cache: npm
           cache-dependency-path: web/package-lock.json
-
-      - name: Install dependencies
-        working-directory: web
-        run: npm ci
-
-      - name: Install Playwright browsers
-        working-directory: web
-        run: npx playwright install --with-deps chromium
-
-      - name: Lint (prettier + eslint)
-        working-directory: web
-        run: npm run lint
-
-      - name: svelte-check
-        working-directory: web
-        run: npm run check
-
-      - name: Unit and browser tests
-        working-directory: web
-        run: npm run test
-
-      - name: Production build (adapter-node)
-        working-directory: web
-        run: npm run build
-
+      - run: npm ci --no-audit --no-fund
+      - run: npm run ${{ matrix.task }}
       - name: Dependency audit (informational)
-        working-directory: web
+        if: matrix.task == 'check'
         run: npm audit --audit-level=high || true
+
+  vitest:
+    name: Vitest (Node and browser)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --only-shell chromium
+      - run: npm run test:unit -- --run
+
+  playwright:
+    name: Playwright (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.1.0
+        with:
+          # Installing just the runtime alongside npm is faster than restoring
+          # the full Python dev cache on every browser runner.
+          enable-cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install API and web dependencies
+        run: |
+          uv sync --locked --no-dev &
+          api=$!
+          npm ci --prefix web --no-audit --no-fund
+          wait "$api"
+      - name: Build the Node server and install Chromium
+        working-directory: web
+        run: |
+          npx playwright install --only-shell chromium &
+          browser=$!
+          npm run build
+          wait "$browser"
+      - name: Run browser tests
+        working-directory: web
+        env:
+          THYTRADER_E2E_BUILT: '1'
+          UV_NO_SYNC: '1'
+        run: >-
+          npm run test:e2e -- --fully-parallel --workers=3
+          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # Keep the original required check names. A failed, skipped or cancelled
+  # dependency must never turn a required check green.
+  backend:
+    name: Backend (pytest, ruff, ty)
+    needs: [python-checks, pytest]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.python-checks.result }}" = success && test "${{ needs.pytest.result }}" = success
+
+  frontend:
+    name: Frontend (lint, check, unit + browser tests, build)
+    needs: [web-checks, vitest, playwright]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          test "${{ needs.web-checks.result }}" = success
+          test "${{ needs.vitest.result }}" = success
+          test "${{ needs.playwright.result }}" = success

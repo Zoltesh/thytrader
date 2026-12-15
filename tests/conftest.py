@@ -29,11 +29,14 @@ from pydantic_settings import DotEnvSettingsSource
 import pytest
 import requests
 
+from tests.persistence.postgres_template import migrated_database, postgres_template
 from thytrader.config import Settings
 from thytrader.trading.entry_latch import clear_entry_inhibition_cache, remember_entry_inhibition
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping
+
+__all__ = ["migrated_database", "postgres_template"]
 
 _KEPT_ENVIRONMENT = frozenset({"THYTRADER_TEST_DATABASE_URL", "THYTRADER_INTEGRATION_DATABASE_URL"})
 _LOOPBACK_NAMES = frozenset({"localhost", "localhost.localdomain", "ip6-localhost"})

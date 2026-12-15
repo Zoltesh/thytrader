@@ -33,14 +33,12 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def _run(body: Callable[[AsyncEngine], Awaitable[None]]) -> None:
+def _run(url: str, body: Callable[[AsyncEngine], Awaitable[None]]) -> None:
     """Run one async body against the throwaway test database."""
 
     async def exercise() -> None:
         """Own the engine lifecycle."""
-        if _TEST_DATABASE_URL is None:
-            raise AssertionError("PostgreSQL integration URL was not configured.")
-        engine = create_engine(SecretStr(_TEST_DATABASE_URL))
+        engine = create_engine(SecretStr(url))
         try:
             await body(engine)
         finally:
@@ -49,20 +47,16 @@ def _run(body: Callable[[AsyncEngine], Awaitable[None]]) -> None:
     asyncio.run(exercise())
 
 
-def _unique_instant() -> datetime:
-    """A strictly newer instant than anything earlier tests wrote."""
-    return datetime.now(UTC) + timedelta(days=3650)
+_OBSERVED_AT = datetime(2026, 10, 1, tzinfo=UTC)
 
 
-def test_full_observation_round_trips_exactly() -> None:
+def test_full_observation_round_trips_exactly(migrated_database: str) -> None:
     """Every USD amount, measure, position and window fact survives a reload."""
 
     async def body(engine: AsyncEngine) -> None:
         """Record one enabled observation and read it back."""
         store = PostgresFuturesAccountStore(engine)
-        observation = await observe_futures_account(
-            CoinbaseCfmAccount(_transport()), _unique_instant()
-        )
+        observation = await observe_futures_account(CoinbaseCfmAccount(_transport()), _OBSERVED_AT)
         await store.record(observation)
         assert await store.latest() == observation
         loaded = await store.latest()
@@ -70,10 +64,10 @@ def test_full_observation_round_trips_exactly() -> None:
         assert loaded.balance is not None
         assert loaded.balance.cbi_usd_balance == Decimal("425.00")
 
-    _run(body)
+    _run(migrated_database, body)
 
 
-def test_unknown_reads_stay_unknown_after_storage() -> None:
+def test_unknown_reads_stay_unknown_after_storage(migrated_database: str) -> None:
     """A failed balance read reloads as unknown enablement with no balance."""
 
     def fail() -> dict[str, Any]:
@@ -83,7 +77,7 @@ def test_unknown_reads_stay_unknown_after_storage() -> None:
         """Record one degraded observation and read it back."""
         store = PostgresFuturesAccountStore(engine)
         reader = CoinbaseCfmAccount(_transport(balance=fail))
-        observation = await observe_futures_account(reader, _unique_instant() + timedelta(1))
+        observation = await observe_futures_account(reader, _OBSERVED_AT + timedelta(1))
         await store.record(observation)
         loaded = await store.latest()
         assert loaded == observation
@@ -91,7 +85,7 @@ def test_unknown_reads_stay_unknown_after_storage() -> None:
         assert loaded.balance is None
         assert loaded.read_failures == ("balance_summary:http_503",)
 
-    _run(body)
+    _run(migrated_database, body)
 
 
 _SPOT = SpotCollateralBalances(
@@ -102,14 +96,14 @@ _SPOT = SpotCollateralBalances(
 )
 
 
-def test_spot_balances_round_trip_and_unknown_stays_unknown() -> None:
+def test_spot_balances_round_trip_and_unknown_stays_unknown(migrated_database: str) -> None:
     """The cycle's spot USDC/USD reload exactly; a cycle without them reloads as unknown."""
 
     async def body(engine: AsyncEngine) -> None:
         """Record one cycle with and one without spot balances."""
         store = PostgresFuturesAccountStore(engine)
         observed = await observe_futures_account(
-            CoinbaseCfmAccount(_transport()), _unique_instant() + timedelta(days=2)
+            CoinbaseCfmAccount(_transport()), _OBSERVED_AT + timedelta(days=2)
         )
         with_spot = replace(observed, spot_balances=_SPOT)
         await store.record(with_spot)
@@ -120,16 +114,16 @@ def test_spot_balances_round_trip_and_unknown_stays_unknown() -> None:
         assert loaded is not None
         assert loaded.spot_balances is None
 
-    _run(body)
+    _run(migrated_database, body)
 
 
-def test_history_returns_the_window_oldest_first_with_positions() -> None:
+def test_history_returns_the_window_oldest_first_with_positions(migrated_database: str) -> None:
     """``[since, until)`` bounds the rows, positions attach per snapshot, limit caps them."""
 
     async def body(engine: AsyncEngine) -> None:
         """Record four cycles a minute apart and read windows of them."""
         store = PostgresFuturesAccountStore(engine)
-        start = _unique_instant() + timedelta(days=5)
+        start = _OBSERVED_AT + timedelta(days=5)
         observed = await observe_futures_account(CoinbaseCfmAccount(_transport()), start)
         cycles = [
             replace(
@@ -155,16 +149,16 @@ def test_history_returns_the_window_oldest_first_with_positions() -> None:
         )
         assert empty == ()
 
-    _run(body)
+    _run(migrated_database, body)
 
 
-def test_open_order_listing_round_trips_and_unknown_stays_unknown() -> None:
+def test_open_order_listing_round_trips_and_unknown_stays_unknown(migrated_database: str) -> None:
     """The cycle's futures order listing reloads exactly; no listing reloads as unknown."""
 
     async def body(engine: AsyncEngine) -> None:
         """Record a populated, an empty and an absent listing, then read their window back."""
         store = PostgresFuturesAccountStore(engine)
-        start = _unique_instant() + timedelta(days=5, hours=1)
+        start = _OBSERVED_AT + timedelta(days=5, hours=1)
         observed = await observe_futures_account(CoinbaseCfmAccount(_transport()), start)
         listed = replace(
             observed,
@@ -181,4 +175,4 @@ def test_open_order_listing_round_trips_and_unknown_stays_unknown() -> None:
         assert rows == (listed, empty, unknown)
         assert rows[2].open_orders is None
 
-    _run(body)
+    _run(migrated_database, body)

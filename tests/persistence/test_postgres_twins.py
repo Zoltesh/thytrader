@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy import text
 
 from tests.execution.test_fill_comparison import _deployment
-from tests.persistence.test_migration_0048_strategy_root import _ROOT, _alembic, scratch_database
+from tests.persistence.test_migration_0048_strategy_root import _ROOT, _alembic
 from thytrader.persistence.database import create_engine, dispose
 from thytrader.persistence.postgres_execution import PostgresExecutionStore
 from thytrader.persistence.postgres_strategies import PostgresStrategyStore
@@ -24,7 +24,6 @@ from thytrader.strategies.library import clone_strategy, create_strategy_from_de
 from thytrader.trading.models import DeploymentMode, DeploymentStatus
 from thytrader.trading.twins import DeploymentTwinLink, TwinConflictError, TwinValidationError
 
-__all__ = ["scratch_database"]
 pytestmark = pytest.mark.skipif(
     os.getenv("THYTRADER_TEST_DATABASE_URL") is None,
     reason="THYTRADER_TEST_DATABASE_URL is required for PostgreSQL twin coverage.",
@@ -32,11 +31,9 @@ pytestmark = pytest.mark.skipif(
 
 
 @pytest.mark.anyio
-async def test_competing_links_survive_restart_and_worker_saves(scratch_database: str) -> None:
+async def test_competing_links_survive_restart_and_worker_saves(migrated_database: str) -> None:
     """One contender wins each member; reversal is idempotent and stale removal conflicts."""
-    migrated = _alembic(scratch_database, "head")
-    assert migrated.returncode == 0, migrated.stderr
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         strategies = PostgresStrategyStore(engine)
         definition = create_template_strategy(now=datetime.now(UTC))
@@ -68,12 +65,12 @@ async def test_competing_links_survive_restart_and_worker_saves(scratch_database
         assert await store.get_twin_link(paper.id) == link
     finally:
         await dispose(engine)
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         restarted = PostgresExecutionStore(engine)
         assert await restarted.get_twin_link(link.live_deployment_id) == link
         assert await restarted.list_twin_links() == (link,)
-        refused = await asyncio.to_thread(_downgrade, scratch_database)
+        refused = await asyncio.to_thread(_downgrade, migrated_database)
         assert refused.returncode != 0
         assert "Cannot downgrade 0060" in refused.stderr
         assert await restarted.get_twin_link(paper.id) == link
@@ -90,14 +87,12 @@ async def test_competing_links_survive_restart_and_worker_saves(scratch_database
         await dispose(engine)
 
 
-def test_migration_starts_unlinked_and_empty_downgrade_is_safe(scratch_database: str) -> None:
+def test_migration_starts_unlinked_and_empty_downgrade_is_safe(migrated_database: str) -> None:
     """0060 never invents partners, and an empty migration can be reversed and reapplied."""
-    migrated = _alembic(scratch_database, "head")
-    assert migrated.returncode == 0, migrated.stderr
 
     async def count() -> int:
         """Count the new relationship without touching any trading records."""
-        engine = create_engine(SecretStr(scratch_database))
+        engine = create_engine(SecretStr(migrated_database))
         try:
             async with engine.connect() as conn:
                 return (
@@ -107,9 +102,9 @@ def test_migration_starts_unlinked_and_empty_downgrade_is_safe(scratch_database:
             await dispose(engine)
 
     assert asyncio.run(count()) == 0
-    downgraded = _downgrade(scratch_database)
+    downgraded = _downgrade(migrated_database)
     assert downgraded.returncode == 0, downgraded.stderr
-    assert _alembic(scratch_database, "head").returncode == 0
+    assert _alembic(migrated_database, "head").returncode == 0
     assert asyncio.run(count()) == 0
 
 
@@ -128,12 +123,10 @@ def _downgrade(database_url: str) -> subprocess.CompletedProcess[str]:
 
 @pytest.mark.anyio
 async def test_cloned_twins_require_bound_rule_proof_and_survive_restart(
-    scratch_database: str,
+    migrated_database: str,
 ) -> None:
     """Different root identities link only with verified pinned rules inside the locked write."""
-    migrated = _alembic(scratch_database, "head")
-    assert migrated.returncode == 0, migrated.stderr
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         strategies = PostgresStrategyStore(engine)
         live_root = await create_strategy_from_definition(
@@ -174,7 +167,7 @@ async def test_cloned_twins_require_bound_rule_proof_and_survive_restart(
         assert (await store.get_deployment(paper.id)).deployment.status is paper.status
     finally:
         await dispose(engine)
-    engine = create_engine(SecretStr(scratch_database))
+    engine = create_engine(SecretStr(migrated_database))
     try:
         assert await PostgresExecutionStore(engine).get_twin_link(live.id) == link
     finally:

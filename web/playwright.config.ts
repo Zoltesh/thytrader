@@ -4,6 +4,7 @@ import { defineConfig } from '@playwright/test';
 const installationToken = randomBytes(32).toString('hex');
 const e2eApiPort = 18200;
 const e2eUiPort = 14173;
+const useBuild = process.env.THYTRADER_E2E_BUILT === '1';
 const e2eApiOrigin = `http://127.0.0.1:${e2eApiPort}`;
 
 export default defineConfig({
@@ -32,11 +33,13 @@ export default defineConfig({
 			}
 		},
 		{
-			command: `npm run dev -- --host 127.0.0.1 --port ${e2eUiPort}`,
+			command: useBuild ? 'node server.js' : `npm run dev -- --host 127.0.0.1 --port ${e2eUiPort}`,
 			url: `http://127.0.0.1:${e2eUiPort}`,
 			timeout: 120_000,
 			reuseExistingServer: false,
 			env: {
+				HOST: '127.0.0.1',
+				PORT: String(e2eUiPort),
 				THYTRADER_API_PROXY_TARGET: e2eApiOrigin,
 				THYTRADER_INSTALLATION_TOKEN: installationToken
 			}

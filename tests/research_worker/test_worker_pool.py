@@ -21,12 +21,11 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 import pytest
 
+from tests.persistence.postgres_template import cloned_database
 from tests.portfolios.fixtures import DATA_START, write_dataset
 from tests.research_worker.support import (
     TEST_DATABASE_URL,
-    cloned_database,
     execute,
-    migrated_template,
     research_worker_pool,
     rows,
     scalar,
@@ -85,13 +84,6 @@ class Datasets:
 
 
 @pytest.fixture(scope="module")
-def template() -> Iterator[str]:
-    """Migrate one template database for the module."""
-    with migrated_template() as name:
-        yield name
-
-
-@pytest.fixture(scope="module")
 def datasets(tmp_path_factory: pytest.TempPathFactory) -> Datasets:
     """Write the module's datasets once."""
     return Datasets(tmp_path_factory.mktemp("research-datasets"))
@@ -101,13 +93,6 @@ def datasets(tmp_path_factory: pytest.TempPathFactory) -> Datasets:
 def btc_definition() -> StrategyDefinition:
     """One BTC-USDC 1h definition reused across databases (identical fingerprints)."""
     return create_template_strategy(product_id="BTC-USDC", timeframe="1h")
-
-
-@pytest.fixture
-def database(template: str) -> Iterator[str]:
-    """Clone a fresh database for one test."""
-    with cloned_database(template) as url:
-        yield url
 
 
 def _seed(url: str, definition: StrategyDefinition) -> UUID:
@@ -360,12 +345,12 @@ def test_worker_results_are_bit_identical_to_the_in_process_harness(
 
 
 def test_worker_writes_the_same_diagnostics_as_the_harness(
-    template: str, datasets: Datasets, btc_definition: StrategyDefinition, tmp_path: Path
+    postgres_template: str, datasets: Datasets, btc_definition: StrategyDefinition, tmp_path: Path
 ) -> None:
     """Separate databases: the worker stores the same diagnostics_json the harness does."""
     stored: list[object] = []
     for mode in (ResearchExecutionMode.IN_PROCESS, None):
-        with cloned_database(template) as url:
+        with cloned_database(postgres_template) as url:
             strategy_id = _seed(url, btc_definition)
             body = _backtest(strategy_id, datasets.heavy, _LIGHT_BARS)
             with _api(url, datasets.root, mode=mode) as client:

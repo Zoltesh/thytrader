@@ -52,8 +52,13 @@ npm run build
 
 Run `npx playwright install chromium` once on a new machine. `npm run test` runs the unit and
 browser component tests, then the Playwright end-to-end suite. That suite starts its own FastAPI
-and SvelteKit processes on ports `18200` and `14173` and runs against demo data, with no mocks and
-no Coinbase credentials.
+and SvelteKit processes on ports `18200` and `14173`. Tests use per-browser fixtures, mocked API
+responses and the local API, without Coinbase credentials.
+
+Locally, Playwright uses the Vite dev server and one browser worker. CI runs the same tests in
+parallel against the compiled Node server. To reproduce one CI group after `npm run build`, run
+`THYTRADER_E2E_BUILT=1 npm run test:e2e -- --fully-parallel --workers=3 --shard=1/6`.
+Omit `--shard` for the whole suite. Leave `THYTRADER_E2E_DATABASE_URL` unset when running in parallel.
 
 ## Production build
 

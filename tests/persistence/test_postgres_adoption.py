@@ -21,7 +21,6 @@ from tests.adoption_support import (
     live_book,
     working_order,
 )
-from tests.persistence.test_migration_0048_strategy_root import _alembic, scratch_database
 from thytrader.persistence import postgres_adoption
 from thytrader.persistence.database import create_engine, dispose
 from thytrader.persistence.postgres_adoption import PostgresInventoryAdoptionStore
@@ -52,7 +51,6 @@ if TYPE_CHECKING:
 
     from thytrader.exchanges.models import ExchangeBalance
 
-__all__ = ["scratch_database"]
 pytestmark = [
     pytest.mark.anyio,
     pytest.mark.skipif(
@@ -63,11 +61,9 @@ pytestmark = [
 
 
 @pytest.fixture
-async def engine(scratch_database: str) -> AsyncIterator[AsyncEngine]:
-    """A migrated scratch database."""
-    migrated = _alembic(scratch_database, "head")
-    assert migrated.returncode == 0, migrated.stderr
-    created = create_engine(SecretStr(scratch_database))
+async def engine(migrated_database: str) -> AsyncIterator[AsyncEngine]:
+    """A private database at Alembic head, cloned from the per-process template."""
+    created = create_engine(SecretStr(migrated_database))
     try:
         yield created
     finally:
