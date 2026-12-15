@@ -55,6 +55,7 @@ if TYPE_CHECKING:
     from thytrader.backtest.submission_futures import FuturesRunSource
     from thytrader.market_data.datasets import DatasetStore
     from thytrader.market_data.products import SpotQuoteCurrency
+    from thytrader.strategies.models import StrategyDefinition
     from thytrader.strategies.snapshots import StrategyDatasetBinding, StrategySnapshot
 
 __all__ = [
@@ -231,6 +232,14 @@ class StoreBacktestSubmitter:
             run_fingerprint=published_run.run_fingerprint,
             result_fingerprint=backtest_result_fingerprint(result),
         )
+
+    async def replay_source(
+        self, run_fingerprint: str
+    ) -> tuple[ResearchRunSpecification, StrategyDefinition]:
+        """Reload both immutable sources for a shared-account portfolio replay."""
+        run = await self._run_store.load(run_fingerprint, dataset_store=self._dataset_store)
+        strategy = await self._strategy_store.load(run.specification.strategy_fingerprint)
+        return run.specification, strategy.definition
 
     async def _bind_submission_datasets(
         self, request: BacktestSubmissionRequest, bound_at: datetime

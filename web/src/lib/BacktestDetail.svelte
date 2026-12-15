@@ -65,8 +65,17 @@
 		if (curve.length < 2) return bars;
 		return `${curve[0].candle_starts_at.slice(0, 10)} → ${curve[curve.length - 1].candle_starts_at.slice(0, 10)} · ${bars}`;
 	});
-	const buyAndHold = $derived(
-		benchmark?.total_return_fraction ?? metrics?.buy_and_hold_return_fraction ?? null
+	/** Unlabeled gross mark-to-mark is a single-product fallback. A named symbol may be the alphabetic-first product, so the headline waits for the fee-aware benchmark. */
+	const grossFallback = $derived(
+		metrics?.buy_and_hold_product_id ? null : (metrics?.buy_and_hold_return_fraction ?? null)
+	);
+	const buyAndHold = $derived(benchmark?.total_return_fraction ?? grossFallback);
+	const buyAndHoldNote = $derived(
+		benchmark?.total_return_fraction != null
+			? 'Same window and modeled costs'
+			: grossFallback != null
+				? 'Gross mark-to-mark, no fees'
+				: 'Same window and modeled costs'
 	);
 	const spreadCostNote = $derived(
 		result ? formatSpreadCostNote(detail?.costs, result.summary.total_spread_cost) : null
@@ -100,7 +109,7 @@
 			<small>{error}</small>
 		</div>
 	{:else if result && detail}
-		<HeadlineMetrics {result} {buyAndHold} {benchmarkLoading} />
+		<HeadlineMetrics {result} {buyAndHold} {buyAndHoldNote} {benchmarkLoading} />
 		<CostAttribution {attribution} />
 		{#if evaluationWindow}
 			<p class="evaluation-window" data-testid="result-window">

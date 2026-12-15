@@ -79,8 +79,8 @@ class PortfolioLimits(_FrozenModel):
 
     On a deployed portfolio the exposure caps bind every sleeve's new entries in the risk
     gate, and the optional daily-loss and drawdown stops are portfolio breakers that pause
-    every sleeve and latch until an operator reset (ADR 0091). Portfolio backtests do not
-    simulate them.
+    every sleeve and latch until an operator reset (ADR 0091). Optional shared-account replay
+    models these limits alongside independent portfolio backtests (ADR 0154).
     """
 
     max_total_exposure_fraction: LimitFractionText = Field(

@@ -202,7 +202,10 @@ assumptions. Full semantics: `docs/architecture/backtest-simulation.md`.
 - **Maker-limit entries rest.** A matched completed-candle signal rests a post-only limit at that
   close. A later candle fills it only if its low (high for shorts) trades through, at the limit,
   maker fee, no slippage. It rests up to `execution.max_entry_wait_bars` candles, then cancels or
-  reprices per `on_unfilled_entry`. Entries are post-only maker limits everywhere (backtest,
+  reprices per `on_unfilled_entry`. A replacement uses fresh size and levels at the maker
+  price, up to the unfilled remainder. No resting entry, add or target fills on a zero-volume
+  bar. Inventory and pending orders share the spot strategy budget. A working target blocks
+  adds and a close cancels its pending add. Entries are post-only maker limits everywhere (backtest,
   paper, live): `execution.entry_preference` must be `maker_only`. A save with the retired
   `marketable_limit` is stored invalid with an issue at `execution.entry_preference` and cannot be
   backtested or deployed until it is changed to `maker_only`.
@@ -413,6 +416,14 @@ complete BTC 1d dataset in the same quote; it binds automatically like any other
 `currency: USDC`. They also include the derived `thytrader-performance-metrics-v1` block
 (`sharpe`, `sortino`, `calmar`, `sqn`, `cagr`, annualized volatility, max consecutive losses,
 exposure fraction, mark-to-mark buy-and-hold) without changing canonical result fingerprints.
+`exposure_fraction` counts average simultaneous positions. Use `time_in_market_fraction`
+when present for time invested, otherwise use the exposure fraction on newly computed metrics.
+`buy_and_hold_product_id` identifies the alphabetically first covered product for a multi-market
+gross comparison. Omit comparisons whose product cannot be verified. Older publications can
+lack the additional fields. Fetch full details to recompute them. Study chart thinning retains
+the worst percentage drawdown's peak and trough.
+Sharpe, Sortino, annualized volatility, CAGR and Calmar are unavailable if equity reaches
+zero or becomes negative at any point in the simulation.
 The quote is `null` when the snapshot cannot be loaded; never relabel an unverified result as USD or USDC.
 Optional `--experiential-model-id` (HTTP only; `--local` refuses) loads
 `GET /api/v1/memory/models/{id}` fail-closed and merges `experiential_advisory` into the
@@ -820,8 +831,11 @@ Backtests, and offers campaign creation, status, CSV downloads, and economic pre
 Economic preflight JSON uses `side`, `entry_price`, `quantity`, `stop_price`, optional
 `target_price`, `maker_fee_rate`, `taker_fee_rate`, optional `fixed_slippage_bps` and
 `spread_bps`. `POST /api/v1/research/economics` is read-only. It reports both entry and
-exit fees, maker break-even, net TP return/PnL and stressed taker stop PnL. Supplied
-fees are modeled assumptions, not a quote or permission to submit an order.
+exit fees, maker break-even, net TP return/PnL and stressed taker stop PnL. For futures
+supply `contract_size` and `fee_per_contract` in the API request. Enter base units for
+`quantity`. Both the target guard and preflight include the fixed charge on each side.
+A non-gap stop applies slippage to the executable stop price. Spread affects when it
+triggers. These estimates cannot authorize an order.
 This read-only POST still requires installation authentication (and browser CSRF).
 The CLI sends the credential automatically; calculation does not require `--confirm`.
 
@@ -836,13 +850,13 @@ Replacement entries recheck the guard. Live repricing carries the observed fee t
 a simulated reprice below the net hurdle expires the pending entry.
 
 Backtests and studies accept optional `execution_stress` with `entry_latency_bars`
-(additional completed bars before entry activation, 0–100), `maker_penetration_bps`
-(0–1000, entries and targets), and `entry_fill_fraction` (>0 to 1). A partial entry
-fills once at its posted limit and cancels the remainder. Latency does not consume
-active entry wait; a reprice does not repeat activation latency. The profile is
-fingerprinted in run costs and echoed in bounded results. These are deterministic
-candle stresses, not observed order-book queue/latency or partial-fill reconstruction.
-Omitting the profile preserves the original simulation semantics and fingerprints.
+(additional completed bars before activation, 0–100), `maker_penetration_bps`
+(0–1000, entries and targets), `entry_fill_fraction` and the spot-only
+`max_entry_volume_fraction` (each greater than 0 and at most 1). Repricing restarts
+latency. Active waiting begins after latency. A partial entry fills once at its limit
+and cancels the remainder. Spot requests can add a `volume_fee_schedule` so placement
+rates follow a rolling 30-day volume history. Use the base rates for a fixed-cost
+comparison. These are recorded simulation inputs.
 
 Default result summary reads and `export-results` verify publication/source digests
 inside PostgreSQL without loading trade/equity arrays or historical Parquet.
@@ -851,6 +865,9 @@ artifact verification. Old publications may lack derived `metrics`; their warnin
 say so. Fetch `/metrics` or the full result when that detail is needed. General bulk
 export uses the existing offset cursor, so new concurrent publications can shift
 pages; campaign reports pin child identities and are stable for that manifest.
+
+See [execution costs and fee tiers](references/execution-costs.md) for request examples,
+fee timing, diagnostics and the limits of a shared-account simulation.
 
 ## Closed-trade fee attribution
 

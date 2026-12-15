@@ -306,10 +306,25 @@ def _add_backtest_commands(
         ),
     )
     backtest.add_argument("--portfolio-id", required=True)
+    backtest.add_argument(
+        "--shared-account",
+        action="store_true",
+        help="Also replay the sleeves with shared volume, exposure limits and loss breakers.",
+    )
     backtest.add_argument("--maker-fee-rate", required=True, help="e.g. 0.004")
     backtest.add_argument("--taker-fee-rate", required=True, help="e.g. 0.006")
     backtest.add_argument("--fixed-slippage-bps", required=True, help="e.g. 5")
     backtest.add_argument("--spread-bps", default=None, help="Optional spread stress, e.g. 10.")
+    backtest.add_argument(
+        "--execution-stress-file",
+        type=Path,
+        help="JSON settings for entry latency, maker penetration, partial fills and volume limits.",
+    )
+    backtest.add_argument(
+        "--volume-fee-schedule-file",
+        type=Path,
+        help="JSON spot fee tiers and optional trailing 30-day volume history.",
+    )
     backtest.add_argument("--revision", type=int, default=None, help="Refuse if stale.")
     backtest.add_argument(
         "--evaluation-start", default=None, help="ISO UTC; with --evaluation-end."
@@ -534,9 +549,18 @@ def _backtest(base_url: str, args: argparse.Namespace) -> object:
         {
             "revision": args.revision,
             "maker_fee_rate": args.maker_fee_rate,
+            "shared_account": args.shared_account,
             "taker_fee_rate": args.taker_fee_rate,
             "fixed_slippage_bps": args.fixed_slippage_bps,
             "spread_bps": args.spread_bps,
+            "execution_stress": json.loads(args.execution_stress_file.read_text(encoding="utf-8"))
+            if args.execution_stress_file
+            else None,
+            "volume_fee_schedule": json.loads(
+                args.volume_fee_schedule_file.read_text(encoding="utf-8")
+            )
+            if args.volume_fee_schedule_file
+            else None,
             "evaluation_start": args.evaluation_start,
             "evaluation_end": args.evaluation_end,
             "datasets": datasets,

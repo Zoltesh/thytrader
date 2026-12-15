@@ -50,6 +50,7 @@ from thytrader.api.routes.backtest_reads import (
     _BacktestSourceRunLoader,
     _bounded_projection,
     _derived_metrics,
+    _gross_benchmark_products,
     _published_source_projection,
     _stored_diagnostics,
     _to_summary_response,
@@ -424,7 +425,8 @@ async def get_backtest_metrics(
     try:
         result = await store.load(result_fingerprint)
         verified = backtest_result_fingerprint(result)
-        metrics = compute_performance_metrics(result)
+        covered = await _gross_benchmark_products(store, result)
+        metrics = compute_performance_metrics(result, covered_product_ids=covered)
     except BacktestResultNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -489,7 +491,7 @@ async def get_backtest(
         result = await store.load(result_fingerprint)
         await _require_connected(http_request)
         verified_result_fingerprint = backtest_result_fingerprint(result)
-        costs, window = await _published_source_projection(store, result)
+        costs, window, covered = await _published_source_projection(store, result)
     except BacktestResultNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -524,7 +526,7 @@ async def get_backtest(
                 "message": "Backtest results are unavailable.",
             },
         )
-    metrics = _derived_metrics(result)
+    metrics = _derived_metrics(result, covered)
     attribution = compute_cost_attribution(result)
     diagnostics = await _stored_diagnostics(store, result_fingerprint)
     if detail == "summary":

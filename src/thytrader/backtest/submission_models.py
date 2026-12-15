@@ -23,6 +23,7 @@ from thytrader.evaluation.models import (
     EvaluationWindow,
     IndicatorTimeframeDataset,
     ReferenceInstrumentDataset,
+    VolumeFeeSchedule,
     reject_removed_engine_selection,
 )
 from thytrader.evaluation.stress import ExecutionStress
@@ -89,6 +90,9 @@ class BacktestAssumptions(BaseModel):
     taker_fee_rate: DecimalInputText
     fixed_slippage_bps: DecimalInputText
     spread_bps: DecimalInputText | None = None
+    volume_fee_schedule: VolumeFeeSchedule | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     execution_stress: ExecutionStress | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -185,5 +189,6 @@ def _cost_assumptions(request: BacktestAssumptions) -> CostAssumptions:
         fixed_slippage_bps=request.fixed_slippage_bps,
         spread_bps=request.spread_bps if request.spread_bps is not None else "0",
         execution_stress=request.execution_stress,
+        volume_fee_schedule=request.volume_fee_schedule,
         fee_per_contract=None if request.futures is None else request.futures.fee_per_contract,
     )

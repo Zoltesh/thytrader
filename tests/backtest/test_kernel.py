@@ -702,8 +702,16 @@ def test_multi_instrument_books_share_cash_in_product_order_under_the_position_c
 
 
 def test_pyramiding_add_rests_as_a_maker_and_averages_into_the_open_position() -> None:
-    """A profitable same-side add rests at the signal close and VWAPs into the position."""
-    base = _strategy()
+    """A profitable same-side add rests at the signal close and VWAPs into the position.
+
+    The book has no take-profit: paper refuses adds while a target is working, so only an
+    untargeted book stays OPEN and may pyramid.
+    """
+    untargeted = _strategy()
+    base = _with(
+        untargeted,
+        exits={**untargeted.exits.model_dump(mode="python"), "take_profit": {"kind": "none"}},
+    )
     strategy = _with(
         base,
         entry={

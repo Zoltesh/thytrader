@@ -31,6 +31,7 @@ from thytrader.evaluation.models import (
     DecimalInputText,
     IndicatorTimeframeDataset,
     ReferenceInstrumentDataset,
+    VolumeFeeSchedule,
     reject_removed_engine_selection,
 )
 from thytrader.evaluation.stress import ExecutionStress
@@ -112,6 +113,9 @@ class ResearchStudyStartRequest(_FrozenStartModel):
     taker_fee_rate: DecimalInputText
     fixed_slippage_bps: DecimalInputText
     spread_bps: DecimalInputText | None = None
+    volume_fee_schedule: VolumeFeeSchedule | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     execution_stress: ExecutionStress | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
@@ -429,6 +433,7 @@ def _child_window(
         fixed_slippage_bps=start.fixed_slippage_bps,
         spread_bps=start.spread_bps,
         execution_stress=start.execution_stress,
+        volume_fee_schedule=start.volume_fee_schedule,
     )
     try:
         return resolve_backtest_window(request, child.snapshot, datasets)

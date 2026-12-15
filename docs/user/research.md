@@ -39,8 +39,11 @@ Backtests, and offers campaign creation, status, CSV downloads, and economic pre
 Economic preflight JSON uses `side`, `entry_price`, `quantity`, `stop_price`, optional
 `target_price`, `maker_fee_rate`, `taker_fee_rate`, optional `fixed_slippage_bps` and
 `spread_bps`. `POST /api/v1/research/economics` is read-only. It reports both entry and
-exit fees, maker break-even, net TP return/PnL and stressed taker stop PnL. Supplied
-fees are modeled assumptions, not a quote or permission to submit an order.
+exit fees, maker break-even, net TP return/PnL and stressed taker stop PnL. For futures
+supply `contract_size` and `fee_per_contract` in the API request. Enter base units for
+`quantity`. Both the target guard and preflight include the fixed charge on each side.
+A non-gap stop applies slippage to the executable stop price. Spread affects when it
+triggers. These estimates cannot authorize an order.
 This read-only POST still requires installation authentication (and browser CSRF).
 The CLI sends the credential automatically; calculation does not require `--confirm`.
 
@@ -55,13 +58,13 @@ Replacement entries recheck the guard. Live repricing carries the observed fee t
 a simulated reprice below the net hurdle expires the pending entry.
 
 Backtests and studies accept optional `execution_stress` with `entry_latency_bars`
-(additional completed bars before entry activation, 0–100), `maker_penetration_bps`
-(0–1000, entries and targets), and `entry_fill_fraction` (>0 to 1). A partial entry
-fills once at its posted limit and cancels the remainder. Latency does not consume
-active entry wait; a reprice does not repeat activation latency. The profile is
-fingerprinted in run costs and echoed in bounded results. These are deterministic
-candle stresses, not observed order-book queue/latency or partial-fill reconstruction.
-Omitting the profile preserves the original simulation semantics and fingerprints.
+(additional completed bars before activation, 0–100), `maker_penetration_bps`
+(0–1000, entries and targets), `entry_fill_fraction` and the spot-only
+`max_entry_volume_fraction` (each greater than 0 and at most 1). Repricing restarts
+latency. Active waiting begins after latency. A partial entry fills once at its limit
+and cancels the remainder. Spot requests can add a `volume_fee_schedule` so placement
+rates follow a rolling 30-day volume history. Use the base rates for a fixed-cost
+comparison. These are recorded simulation inputs.
 
 Default result summary reads and `export-results` verify publication/source digests
 inside PostgreSQL without loading trade/equity arrays or historical Parquet.
@@ -87,6 +90,23 @@ classification rather than being mistaken for a canceled entry. Legacy rows are
 unchanged and may lack this trace. The runtime decision timeline displays the trace.
 Read-only campaign/economic tools and bounded exports live in the research skill;
 operator observation grants no research mutation or runtime/order authority.
+
+## Reading a backtest
+
+Backtest details show average simultaneous positions as a count and time invested as a
+percentage when holdings overlap. For example, holding two positions for four of five bars
+gives an average of 1.6 positions and 80% time invested. A multi-product gross buy-and-hold
+comparison names the product whose prices were used. This can differ from the primary product.
+The separate fee-aware benchmark includes trading costs.
+Sharpe, Sortino, annualized volatility, CAGR and Calmar are unavailable if equity reaches
+zero or becomes negative at any point in the simulation.
+
+A result with a rolling fee schedule labels base rates. Look at actual modeled fees on
+individual fills, including any fixed futures charge. The execution assumptions are available
+under **How backtests simulate**. Confirmed no-trade bars advance time without filling resting
+limits. Rerun older results involving such bars, repricing, multiple products, pyramid adds or
+fixed contract charges before comparing strategies. [Cost examples](../../skills/thytrader-research/references/execution-costs.md)
+cover the optional JSON inputs.
 
 ## Closed-trade fee attribution
 

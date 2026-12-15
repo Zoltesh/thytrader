@@ -650,7 +650,7 @@
     },
     "BacktestPerformanceMetrics": {
       "additionalProperties": false,
-      "description": "Derived ratio metrics from one immutable equity curve and trade ledger.",
+      "description": "Derived ratio metrics from one immutable equity curve and trade ledger.\n\n``exposure_fraction`` is average simultaneous positions (position-bars over\nevaluation bars) and may exceed 1. ``time_in_market_fraction`` is the share of\nbars with any open position, omitted when it equals ``exposure_fraction``.\n``buy_and_hold_product_id`` names the flat-endpoint gross mark when several\nproducts are covered. Absent optional fields stay out of the metrics fingerprint.",
       "properties": {
         "metrics_contract_version": {
           "const": "thytrader-performance-metrics-v1",
@@ -803,6 +803,19 @@
           "title": "Exposure Fraction",
           "type": "string"
         },
+        "time_in_market_fraction": {
+          "anyOf": [
+            {
+              "maxLength": 6211,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Time In Market Fraction"
+        },
         "buy_and_hold_return_fraction": {
           "anyOf": [
             {
@@ -815,6 +828,20 @@
           ],
           "default": null,
           "title": "Buy And Hold Return Fraction"
+        },
+        "buy_and_hold_product_id": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Buy And Hold Product Id"
         }
       },
       "required": [
@@ -11865,7 +11892,7 @@
     },
     "PortfolioLimits": {
       "additionalProperties": false,
-      "description": "Shared limits stored on a portfolio (fractions of portfolio capital).\n\nOn a deployed portfolio the exposure caps bind every sleeve's new entries in the risk\ngate, and the optional daily-loss and drawdown stops are portfolio breakers that pause\nevery sleeve and latch until an operator reset (ADR 0091). Portfolio backtests do not\nsimulate them.",
+      "description": "Shared limits stored on a portfolio (fractions of portfolio capital).\n\nOn a deployed portfolio the exposure caps bind every sleeve's new entries in the risk\ngate, and the optional daily-loss and drawdown stops are portfolio breakers that pause\nevery sleeve and latch until an operator reset (ADR 0091). Optional shared-account replay\nmodels these limits alongside independent portfolio backtests (ADR 0154).",
       "properties": {
         "max_total_exposure_fraction": {
           "default": "1",

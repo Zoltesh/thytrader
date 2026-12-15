@@ -6,7 +6,9 @@ import {
 	formatEvaluationWindow,
 	formatFillFee,
 	formatListSpreadCue,
+	exposureReadout,
 	formatPercent,
+	grossBenchmarkLabel,
 	formatPublishedCosts,
 	formatSpreadCostNote,
 	optionalSpreadStress,
@@ -41,6 +43,29 @@ describe('backtest presentation', () => {
 		expect(formatPercent('0.01981496505')).toBe('1.98%');
 	});
 
+	it('separates time invested from average simultaneous positions', () => {
+		expect(exposureReadout({ exposure_fraction: '0.5' })).toEqual({
+			timeInvested: '0.5',
+			averagePositions: '0.5'
+		});
+		expect(exposureReadout({ exposure_fraction: '1.6', time_in_market_fraction: '0.8' })).toEqual({
+			timeInvested: '0.8',
+			averagePositions: '1.6'
+		});
+		expect(exposureReadout({ exposure_fraction: '1.6' }).timeInvested).toBeNull();
+	});
+
+	it('names the gross benchmark symbol and omits an unlabeled comparison', () => {
+		expect(grossBenchmarkLabel({ buy_and_hold_return_fraction: null })).toBe('BH N/A');
+		expect(grossBenchmarkLabel({ buy_and_hold_return_fraction: '0.2' })).toBe('BH 20.00%');
+		expect(
+			grossBenchmarkLabel({
+				buy_and_hold_return_fraction: '1',
+				buy_and_hold_product_id: 'ADA-USD'
+			})
+		).toBe('BH ADA-USD 100.00%');
+	});
+
 	it('matches the winning-trade API wire key', () => {
 		expect(apiSummary.winning_trade_count).toBe(1);
 	});
@@ -69,6 +94,21 @@ describe('backtest presentation', () => {
 			'Recorded maker/taker fee rates and fixed_slippage_bps are not included in this response.'
 		);
 		expect(formatPublishedCosts({ maker_fee_rate: '0.001' })).toContain('taker fee not recorded');
+	});
+
+	it('distinguishes spot base rates, volume stress and fixed futures fees', () => {
+		const rates = { maker_fee_rate: '0.001', taker_fee_rate: '0.002' };
+		const text = formatPublishedCosts({
+			...rates,
+			volume_fee_schedule: { tiers: [{ ...rates, minimum_volume: '1000' }] },
+			execution_stress: { max_entry_volume_fraction: '0.05' }
+		});
+		expect(text).toContain('base maker 0.10%');
+		expect(text).toContain('30-day spot volume');
+		expect(text).toContain('entry cap 5.00% of bar volume');
+		expect(formatPublishedCosts({ ...rates, fee_per_contract: '0.25' })).toContain(
+			'0.25 USD per contract per side'
+		);
 	});
 
 	it('shows per-fill fee rates when the ledger recorded them', () => {

@@ -6,6 +6,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from thytrader.execution.broker import SubmitResult
+from thytrader.market_data.no_trade import is_no_trade_bar
 from thytrader.trading.futures_book import current_futures_book
 from thytrader.trading.ids import utc_now, uuid7
 from thytrader.trading.ledger import (
@@ -121,7 +122,7 @@ class PaperBroker:
         """Fill a resting post-only order when the closed candle trades through its limit."""
         if order.status is not OrderStatus.OPEN or order.price is None:
             return None
-        if order.kind is not OrderKind.POST_ONLY_LIMIT:
+        if order.kind is not OrderKind.POST_ONLY_LIMIT or is_no_trade_bar(candle):
             return None
         traded_through = (
             candle.low <= order.price if order.side is OrderSide.BUY else candle.high >= order.price

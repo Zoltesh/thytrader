@@ -48,7 +48,7 @@ ADR 0083 defines its semantics. A future semantic change needs a superseding ADR
 identity string so earlier fingerprints never acquire new meaning.
 """
 
-SIMULATION_SEMANTICS: Final = "2026-10-02"
+SIMULATION_SEMANTICS: Final = "2026-12-14"
 """Date of the latest amendment to the unified model's simulated fills (ADR 0083).
 
 Part of the submission dedupe key only, so a request made after an amendment re-simulates
@@ -225,6 +225,44 @@ class CapitalAssumptions(_FrozenModel):
         return value
 
 
+class VolumeFeeTier(_FrozenModel):
+    """Rates reached at an inclusive threshold of qualifying spot quote volume."""
+
+    minimum_volume: StrictDecimalInputText
+    maker_fee_rate: StrictDecimalInputText
+    taker_fee_rate: StrictDecimalInputText
+
+
+class PriorVolume(_FrozenModel):
+    """One historical fill or volume bucket aged from the start of this run."""
+
+    age_seconds: int = Field(strict=True, gt=0, lt=30 * 86400)
+    notional: StrictDecimalInputText
+
+
+class VolumeFeeSchedule(_FrozenModel):
+    """Optional rolling spot discounts above the requested base rates."""
+
+    tiers: tuple[VolumeFeeTier, ...] = Field(min_length=1, max_length=64)
+    history: tuple[PriorVolume, ...] = Field(default=(), max_length=4096)
+
+    @model_validator(mode="after")
+    def require_ordered_tiers(self) -> Self:
+        """Use increasing thresholds and non-increasing, bounded maker and taker rates."""
+        threshold, maker, taker = Decimal(0), _MAX_FEE_RATE, _MAX_FEE_RATE
+        for tier in self.tiers:
+            volume = Decimal(tier.minimum_volume)
+            rates = Decimal(tier.maker_fee_rate), Decimal(tier.taker_fee_rate)
+            if volume <= threshold:
+                raise ValueError("volume thresholds must be positive and strictly increasing")
+            if rates[0] > rates[1] or rates[0] > maker or rates[1] > taker:
+                raise ValueError("tier fees must be bounded discounts with maker <= taker")
+            threshold, (maker, taker) = volume, rates
+        if any(Decimal(item.notional) <= 0 for item in self.history):
+            raise ValueError("prior volume must be positive")
+        return self
+
+
 class CostAssumptions(_FrozenModel):
     """Exact deterministic fee, fixed-slippage, and optional spread-stress assumptions.
 
@@ -238,6 +276,9 @@ class CostAssumptions(_FrozenModel):
     fixed_slippage_bps: DecimalText
     spread_bps: DecimalText = "0"
     execution_stress: ExecutionStress | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    volume_fee_schedule: VolumeFeeSchedule | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
     # Futures only (ADR 0128): USD per contract per fill, beside the rate fees.
@@ -280,6 +321,20 @@ class CostAssumptions(_FrozenModel):
         """Require the maker fee assumption not to exceed the taker fee assumption."""
         if Decimal(self.maker_fee_rate) > Decimal(self.taker_fee_rate):
             raise ValueError("maker_fee_rate must not exceed taker_fee_rate")
+        if (
+            self.fee_per_contract is not None
+            and self.execution_stress is not None
+            and self.execution_stress.max_entry_volume_fraction is not None
+        ):
+            raise ValueError("max_entry_volume_fraction requires spot base volume")
+        if self.volume_fee_schedule is not None:
+            if self.fee_per_contract is not None:
+                raise ValueError("volume_fee_schedule applies to spot runs only")
+            first = self.volume_fee_schedule.tiers[0]
+            if Decimal(first.maker_fee_rate) > Decimal(self.maker_fee_rate) or Decimal(
+                first.taker_fee_rate
+            ) > Decimal(self.taker_fee_rate):
+                raise ValueError("volume tier rates cannot exceed the base rates")
         return self
 
 
@@ -359,6 +414,14 @@ class ResearchRunSpecification(_FrozenModel):
         perp = contract is not None and contract.kind == "perpetual_future"
         if perp != (self.funding is not None):
             raise ValueError("funding is required for perpetual contracts and only for them")
+        if (
+            contract is not None
+            and self.costs.execution_stress is not None
+            and self.costs.execution_stress.max_entry_volume_fraction is not None
+        ):
+            raise ValueError("max_entry_volume_fraction requires spot base volume")
+        if contract is not None and self.costs.volume_fee_schedule is not None:
+            raise ValueError("volume_fee_schedule applies to spot runs only")
         if contract is None and self.costs.fee_per_contract is not None:
             raise ValueError("costs.fee_per_contract applies to futures runs only")
         if contract is not None and self.capital.quote_currency != "USD":

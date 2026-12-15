@@ -32,6 +32,7 @@ from thytrader.execution.entry_sizing import (
     _runtime_for_admitted_entry,
     _signal_intent_key,
     _size_entry_or_add,
+    _sizing_snapshot,
 )
 from thytrader.execution.freshness import entry_prerequisites, signal_still_valid
 from thytrader.execution.runtime_ops import _active_entry, _flatten_pending, _pause
@@ -334,7 +335,7 @@ async def _submit_sized_entry(
         note_entry_block("MAKER_PRICE_UNAVAILABLE", "Maker entry price is unavailable.")
         return snapshot
     sized = _size_entry_or_add(
-        snapshot,
+        await _sizing_snapshot(snapshot, store),
         strategy=strategy,
         product=product,
         entry_price=entry_price,

@@ -29,6 +29,7 @@ from thytrader.evaluation.models import (
     EvaluationWindow,
     IndicatorTimeframeDataset,
     ReferenceInstrumentDataset,
+    VolumeFeeSchedule,
     reject_removed_engine_selection,
 )
 from thytrader.evaluation.stress import ExecutionStress
@@ -141,6 +142,9 @@ class ResearchStudyRequest(_FrozenStudyModel):
     taker_fee_rate: str
     fixed_slippage_bps: str
     spread_bps: str | None = None
+    volume_fee_schedule: VolumeFeeSchedule | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     execution_stress: ExecutionStress | None = Field(
         default=None, exclude_if=lambda value: value is None
     )

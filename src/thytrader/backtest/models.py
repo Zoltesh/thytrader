@@ -327,6 +327,10 @@ class BacktestDiagnostics(_FrozenBacktestModel):
 
     diagnostics_version: Literal["thytrader-backtest-diagnostics-v1"] = BACKTEST_DIAGNOSTICS_VERSION
     signals_matched: int = Field(ge=0)
+    no_trade_entries_waited: int = Field(default=0, ge=0, exclude_if=lambda value: value == 0)
+    fee_tier_bars: tuple[int, ...] = Field(
+        default=(), max_length=65, exclude_if=lambda value: not value
+    )
     entries_rested: int = Field(ge=0)
     entries_filled: int = Field(ge=0)
     entries_expired: int = Field(ge=0)
@@ -425,7 +429,14 @@ class BacktestBenchmark(_FrozenBacktestModel):
 
 
 class BacktestPerformanceMetrics(_FrozenBacktestModel):
-    """Derived ratio metrics from one immutable equity curve and trade ledger."""
+    """Derived ratio metrics from one immutable equity curve and trade ledger.
+
+    ``exposure_fraction`` is average simultaneous positions (position-bars over
+    evaluation bars) and may exceed 1. ``time_in_market_fraction`` is the share of
+    bars with any open position, omitted when it equals ``exposure_fraction``.
+    ``buy_and_hold_product_id`` names the flat-endpoint gross mark when several
+    products are covered. Absent optional fields stay out of the metrics fingerprint.
+    """
 
     metrics_contract_version: Literal["thytrader-performance-metrics-v1"]
     metrics_fingerprint: FingerprintText = _METRICS_FINGERPRINT_PLACEHOLDER
@@ -444,7 +455,17 @@ class BacktestPerformanceMetrics(_FrozenBacktestModel):
     annualized_volatility: ResultDecimalText | None = None
     max_consecutive_losses: int = Field(ge=0)
     exposure_fraction: ResultDecimalText
+    time_in_market_fraction: ResultDecimalText | None = Field(
+        default=None,
+        exclude_if=lambda value: value is None,
+    )
     buy_and_hold_return_fraction: ResultDecimalText | None = None
+    buy_and_hold_product_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        exclude_if=lambda value: value is None,
+    )
 
     @model_validator(mode="after")
     def require_canonical_fingerprint(self) -> Self:

@@ -1,9 +1,14 @@
 <script lang="ts">
 	/**
 	 * Read-only ratio metrics derived from a backtest result's equity curve and
-	 * trades: Sharpe and Sortino, Calmar and CAGR, SQN and volatility, exposure.
+	 * trades: Sharpe and Sortino, Calmar and CAGR, SQN and volatility, time invested.
 	 */
-	import { formatPercent, type BacktestPerformanceMetrics } from '$lib/backtests';
+	import {
+		exposureReadout,
+		formatPercent,
+		grossBenchmarkLabel,
+		type BacktestPerformanceMetrics
+	} from '$lib/backtests';
 
 	let {
 		metrics,
@@ -14,6 +19,8 @@
 		metricsLoading: boolean;
 		metricsError: string | null;
 	} = $props();
+	const exposure = $derived(metrics ? exposureReadout(metrics) : null);
+	const benchmarkLabel = $derived(metrics ? grossBenchmarkLabel(metrics) : 'BH N/A');
 </script>
 
 <div
@@ -50,10 +57,11 @@
 				>
 			</article>
 			<article>
-				<small>Exposure</small><strong>{formatPercent(metrics.exposure_fraction)}</strong><span
-					>max consecutive losses {metrics.max_consecutive_losses} · BH {metrics.buy_and_hold_return_fraction
-						? formatPercent(metrics.buy_and_hold_return_fraction)
-						: 'N/A'}</span
+				<small>Time invested</small><strong
+					>{exposure?.timeInvested ? formatPercent(exposure.timeInvested) : '—'}</strong
+				><span
+					>avg {exposure?.averagePositions} positions · max consecutive losses {metrics.max_consecutive_losses}
+					· {benchmarkLabel}</span
 				>
 			</article>
 		</div>{/if}

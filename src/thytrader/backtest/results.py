@@ -133,3 +133,28 @@ class DisabledBacktestResultStore:
         """Reject inspection so disabled persistence never fabricates a result."""
         del result_fingerprint
         raise BacktestResultUnavailableError("Backtest results are unavailable.")
+
+
+@runtime_checkable
+class _PrimaryProductReader(Protocol):
+    """Optional ability to verify a spot product from its immutable candle manifest."""
+
+    async def primary_product_id(self, dataset_fingerprint: str) -> str:
+        """Resolve the primary instrument for a multi-product run."""
+        ...
+
+
+async def benchmark_products(
+    store: object, specification: ResearchRunSpecification
+) -> tuple[str, ...] | None:
+    """Identify multi-market endpoints or suppress the gross return if unprovable."""
+    extras = specification.additional_instrument_datasets
+    if not extras:
+        return None
+    if not isinstance(store, _PrimaryProductReader):
+        return ()
+    try:
+        primary = await store.primary_product_id(specification.dataset_fingerprint)
+    except Exception:  # noqa: BLE001 - missing advisory metadata must never hide a verified result.
+        return ()
+    return (primary, *(item.product_id for item in extras)) if primary else ()

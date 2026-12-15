@@ -113,6 +113,11 @@ fill counts and the twin fee normalization.
 
 Machine-readable envelope: [operator-report-v1.schema.json](references/operator-report-v1.schema.json).
 
+For paper fee warnings, compare spot and futures books to their own fee schedules.
+`FEE_EVIDENCE_UNAVAILABLE` means a required schedule could not be verified. The
+[report fields](references/report-schemas.md#paper-fees-and-backtest-comparisons) also
+distinguish average position count, time invested and multi-market benchmarks.
+
 For `readiness`, inspect inventory read `status`, separate `accounting_status`,
 `unresolved_deployment_ids`, and `partial_result_warnings` before reading remaining capacity.
 Successful full reads can still contain unprojected applied inventory or unpublished/unapplied

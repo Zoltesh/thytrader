@@ -14,11 +14,14 @@
 	let {
 		result,
 		buyAndHold,
+		buyAndHoldNote = 'Same window and modeled costs',
 		benchmarkLoading
 	}: {
 		result: BacktestResult;
 		/** Buy-and-hold return from the benchmark or the metrics, or null. */
 		buyAndHold: string | null;
+		/** What the displayed buy-and-hold figure is. */
+		buyAndHoldNote?: string;
 		benchmarkLoading: boolean;
 	} = $props();
 </script>
@@ -43,7 +46,7 @@
 		<div class="v">
 			{buyAndHold !== null ? formatPercent(buyAndHold) : benchmarkLoading ? '…' : '—'}
 		</div>
-		<div class="s">Same window and modeled costs</div>
+		<div class="s">{buyAndHoldNote}</div>
 	</div>
 	<div class="metric">
 		<div class="l">Max drawdown</div>

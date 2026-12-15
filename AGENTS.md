@@ -45,10 +45,10 @@ delete or rename an ADR.
 
 Open work, one line each (no roadmap file; history is in the ADRs and git log):
 
-- Portfolio backtests simulate sleeves independently; portfolio caps and cross-sleeve netting are not simulated.
+- Portfolio backtests use fixed sleeve allocations. Optional account replay shares caps and fee volume but leaves opposing trades separate (ADR 0154).
 - No in-app portfolio manager loop: the manager is an external agent driving `thytrader-portfolio`.
 - The risk policy has no pre-trade min-liquidity / max-spread check (repeated cycle failures do fence entries via safety supervision, ADR 0115).
-- Backtests do not model latency, venue rejections, partial fills, or queue position.
+- Backtests can stress entry latency and partial fills. Venue rejections and queue position remain unmodeled.
 - Backtests do not apply the account risk policy, so the fleet entry clustering and BTC-beta exposure caps (ADR 0125) are paper/live-only.
 - Open-book PnL excludes estimated future exit fees (ADR 0100).
 - Alerts do not fire on per-bar decision outcomes (`fleet-health` flags systemic ones, ADR 0130); there is no ThyTrader WebSocket (the UI polls).

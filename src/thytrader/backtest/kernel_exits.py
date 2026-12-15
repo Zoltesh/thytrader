@@ -76,8 +76,7 @@ def _match_take_profit(
     if target is None:
         return None, cash
     hit = maker_touched(
-        high=candle.high,
-        low=candle.low,
+        candle=candle,
         price=target,
         buy=position.side == "short",
         stress=costs.execution_stress,
@@ -90,7 +89,9 @@ def _match_take_profit(
         cash=cash,
         quote=costs.fill_model.maker(target),
         reason="take_profit",
-        fee_rate=costs.maker_fee_rate,
+        fee_rate=position.target_fee_rate
+        if position.target_fee_rate is not None
+        else costs.maker_fee_rate,
         bar_duration=bar_duration,
     )
     book.position = None
@@ -161,7 +162,11 @@ def _manage_position(
         )
         book.position = None
         return trade, cash
-    book.position = replace(position, take_profit_resting=True)
+    book.position = (
+        position
+        if position.take_profit_resting
+        else replace(position, take_profit_resting=True, target_fee_rate=costs.maker_fee_rate)
+    )
     return None, cash
 
 

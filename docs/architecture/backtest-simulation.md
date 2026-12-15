@@ -79,12 +79,13 @@ Signals are evaluated on completed candles only ([ADR 0008](../decisions/0008-de
 each evaluation candle, and for each covered product in lexicographic `product_id` order, the
 simulator runs this fixed sequence:
 
-1. **Resting entry.** A limit rested on an earlier bar fills iff this bar trades through it
+1. **Resting entry.** By default a resting limit fills on a later bar with traded volume
    (`low <= limit` for a long buy, `high >= limit` for a short sell), at the posted limit, with
    the **maker** fee, no slippage, and no spread. Otherwise the wait count increases; when it
    reaches `execution.max_entry_wait_bars`, `on_unfilled_entry=cancel` drops it and starts at
-   least one bar of cooldown, and `reprice` re-rests it at this bar's close (same quantity,
-   stop, and target).
+   least one bar of cooldown. A `reprice` uses the new close and ATR to recompute size,
+   stop, target and the net hurdle. The replacement cannot exceed the unfilled remainder.
+   An add uses the parent's stop and target. An inadmissible replacement expires.
 2. **Stop (always first).** If the bar's executable extreme trades through the working stop, the
    position exits as a taker at `min(open, stop)` (`max` for shorts: a gap fills at the worse
    open), with the taker fee and `fixed_slippage_bps`. This is checked **before** the take-profit
@@ -93,7 +94,7 @@ simulator runs this fixed sequence:
    it as `stop_before_tp_same_bar`. On the **fill bar** the stop is the only eligible exit: the
    take-profit is not resting yet.
 3. **Resting take-profit.** From the bar after the fill bar, a take-profit rests at the target.
-   If the stop did not trigger and this bar touches the target (`high >= target`, `low <= target`
+   If the stop did not trigger and a bar with traded volume touches the target (`high >= target`, `low <= target`
    for shorts), it fills at the target with the maker fee.
 4. **Trailing.** Enabled ATR trailing ratchets after the stop check, sharing the paper/live
    ratchet (`thytrader.trading.trailing`); the fill bar records the trail extreme without
@@ -144,7 +145,10 @@ margin, or funding model (`spot_short_synthetic`).
 
 Pyramiding adds (when `entry.pyramiding` is enabled and `max_open_positions` allows) size against
 the existing stop, rest as maker limits, and volume-weight into the open position without moving
-its stop or target.
+its stop or target. A resting target prevents an add, as it does in paper. Closing the
+position cancels its pending add. Working entries reserve their remaining limit notional.
+All products share `max_strategy_exposure_fraction` of spot capital at cost (cash plus long
+inventory cost less short proceeds). The simulation rechecks the remaining room at fill.
 
 Multi-instrument documents ([ADR 0056](../decisions/0056-multi-instrument-documents-and-pyramiding.md))
 run every covered product on each shared bar against one quote balance, in lexicographic
@@ -213,17 +217,41 @@ are open), mark price, and equity at every evaluation close plus one terminal po
 The summary includes initial/final equity, total PnL and return fraction, trade/win counts,
 gross profit/loss, win rate, profit factor when losses exist, average win/loss when defined,
 absolute and fractional maximum drawdown, exposure and evaluation bars, `total_spread_cost` when
-spread stress is active, and `validity_limits` — always `maker_touch_full_fill` (candles do not
-show queue position, so a touched limit is assumed to fill completely) and
+spread stress is active, and `validity_limits`. These include `maker_touch_full_fill` by
+default or `execution_stress` with explicit stress assumptions, and
 `stop_before_tp_same_bar`, plus `spot_short_synthetic` for short strategies,
 `signal_exit_at_close` for strategies that declare `exits.signal_exit`, and
 `synthetic_no_trade_bars` when the evaluation window holds flat zero-volume bars for intervals
-without trades, and the `futures_*` limits of a futures run (see below) ([ADR 0095](../decisions/0095-sparse-markets-no-trade-bars-listing-floors.md)). Those bars are evaluated like any other: the price
-stays at the previous close, so no stop or target can trigger on them, and volume indicators read
-them as undefined. It does not invent
-annualization or Sharpe-like statistics inside canonical bytes; those live on the derived
+without trades, and the `futures_*` limits of a futures run (see below) ([ADR 0095](../decisions/0095-sparse-markets-no-trade-bars-listing-floors.md)). They keep the previous close for timing and valuation.
+Volume indicators read them as undefined. Entries, adds and targets wait for actual volume.
+`diagnostics.no_trade_entries_waited` counts eligible entry waits when nonzero.
+Annualization and Sharpe-like statistics live on the derived
 `thytrader-performance-metrics-v1` report ([ADR 0077](../decisions/0077-derived-performance-metrics.md)),
 and fee-aware buy-and-hold is a separate `thytrader-buy-and-hold-v1` report.
+
+## Spot cost and portfolio scenarios
+
+[ADR 0154](../decisions/0154-execution-parity-and-fee-replay.md) amends the unified model.
+Resubmit historical runs affected by repricing, zero-volume candles, pyramid orders, shared
+exposure or fixed futures costs. The new execution key keeps old publications intact.
+
+Optional `execution_stress` controls activation delay, penetration and one partial entry.
+A replacement repeats activation delay. The optional spot `max_entry_volume_fraction` caps
+each fill at the smaller of the stressed size and that share of the candle's base volume.
+Cancel any remainder. Different orders can still draw from the same observed candle.
+
+`volume_fee_schedule` applies to spot. Tier zero is the supplied maker/taker pair. At each
+bar close, remove fills aged at least 30 days and select the highest inclusive threshold
+reached by prior quote turnover. Freeze that rate for every product on the close, then
+credit actual entry and exit notionals. Resting makers retain their placement fee through
+a change in tier. The final liquidation has a fresh quote after the last close. A passive
+benchmark credits its own purchase. A study restarts the supplied history at each window.
+`diagnostics.fee_tier_bars` counts closes at each rate, starting with tier zero.
+
+A portfolio can also request `shared_account`. This runs the same kernel a second time,
+sharing limits and turnover on a common clock. The `account_replay` result is separate from
+the independent sleeve summary. See the [cost inputs](../../skills/thytrader-research/references/execution-costs.md)
+and [portfolio replay](../../skills/thytrader-portfolio/references/account-replay.md).
 
 ## Futures runs
 
@@ -320,12 +348,12 @@ optional spread stress, and a "How backtests simulate" disclosure summarizes the
 
 ## Explicitly not modeled
 
-- queue position, partial fills, or post-only rejection of resting limits (a touched limit fills
-  completely);
+- observed queue position, actual partial-fill sequences and venue rejections (the optional
+  execution stress supplies deterministic assumptions);
 - observed bid/ask data or calibration of the spread stress to venue microstructure;
 - margin, leverage, borrow, or funding for spot shorts (futures runs model margin, leverage,
   funding and liquidation as above);
-- cross-strategy portfolio allocation;
+- dynamic cross-strategy reallocation and cross-sleeve order netting;
 - the account risk policy's entry gate, including the opt-in fleet entry clustering cap and
   BTC-beta-weighted exposure cap
   ([ADR 0125](../decisions/0125-correlation-aware-risk-limits.md)): a fleet of backtests counts

@@ -8,7 +8,7 @@ for callers that only need the order.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import ROUND_DOWN, Decimal
+from decimal import ROUND_DOWN, Context, Decimal, localcontext
 from typing import TYPE_CHECKING
 
 from thytrader.strategies.models import reward_risk_multiple
@@ -80,6 +80,7 @@ def size_entry(
     product: MarketProduct,
     fee_rate: Decimal = Decimal("0"),
     side: PositionSide = PositionSide.LONG,
+    margin: FuturesMarginTerms | None = None,
 ) -> SizedEntry | None:
     """Size a long or short, or return None when ``size_entry_or_skip`` names a reason."""
     sized = size_entry_or_skip(
@@ -90,6 +91,7 @@ def size_entry(
         product=product,
         fee_rate=fee_rate,
         side=side,
+        margin=margin,
     )
     return sized if isinstance(sized, SizedEntry) else None
 
@@ -151,12 +153,18 @@ def _bounded_order(
     margin: FuturesMarginTerms | None = None,
 ) -> SizedEntry | EntrySkipReason:
     """Risk-size against the realized stop, clamp to strategy/exposure/cash, check minimums."""
+    if margin is None:
+        fee_per_unit = Decimal(0)
+    else:
+        with localcontext(Context(prec=64)):
+            fee_per_unit = margin.fee_per_unit()
     if not target_guard_allows(
         strategy.entry.economic_guard,
         side=side,
         entry=entry_price,
         target=levels.target_price,
         fee=fee_rate,
+        fee_per_unit=fee_per_unit,
     ):
         return EntrySkipReason.NET_TARGET_BELOW_MINIMUM
     realized_stop_distance = (
@@ -252,6 +260,7 @@ def size_pyramid_add_or_skip(
     product: MarketProduct,
     fee_rate: Decimal = Decimal("0"),
     side: PositionSide = PositionSide.LONG,
+    margin: FuturesMarginTerms | None = None,
 ) -> SizedEntry | EntrySkipReason:
     """Size a same-side add from remaining cash against the existing stop.
 
@@ -279,4 +288,5 @@ def size_pyramid_add_or_skip(
         product=product,
         fee_rate=fee_rate,
         side=side,
+        margin=margin,
     )

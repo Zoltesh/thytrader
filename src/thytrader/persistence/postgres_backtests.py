@@ -32,6 +32,7 @@ from thytrader.backtest.results import (
     BacktestResultNotFoundError,
     BacktestResultSummaryView,
     BacktestResultUnavailableError,
+    benchmark_products,
 )
 from thytrader.evaluation.models import ResearchRunSpecification
 from thytrader.evaluation.publication import ResearchRunPublicationError
@@ -101,7 +102,7 @@ class PostgresBacktestResultStore:
         """
         validated = _validated_result(result)
         _verify_trace_identity(validated, trace)
-        await self._verify_source_identity(validated)
+        specification = await self.load_source_specification(validated)
         canonical = canonical_backtest_result_bytes(validated).decode("utf-8")
         fingerprint = backtest_result_fingerprint(validated)
         diagnostics_json = (
@@ -109,7 +110,8 @@ class PostgresBacktestResultStore:
             if diagnostics is None
             else canonical_backtest_diagnostics_bytes(diagnostics).decode("utf-8")
         )
-        metrics_json = await asyncio.to_thread(_publication_metrics_json, validated)
+        products = await benchmark_products(self, specification)
+        metrics_json = await asyncio.to_thread(_publication_metrics_json, validated, products)
         attribution = await asyncio.to_thread(compute_cost_attribution, validated)
         inserted = insert(published_backtest_results).values(
             result_fingerprint=fingerprint,
@@ -377,6 +379,11 @@ class PostgresBacktestResultStore:
                 newest[UUID(view.strategy_id)] = view
         return newest
 
+    async def primary_product_id(self, dataset_fingerprint: str) -> str:
+        """Read the verified decision dataset's product without blocking the event loop."""
+        manifest = await asyncio.to_thread(self._dataset_store.load_manifest, dataset_fingerprint)
+        return manifest.product_id
+
     async def load_source_specification(
         self,
         result: BacktestResult,
@@ -477,9 +484,11 @@ def _validate_fingerprint(value: str) -> None:
         raise BacktestPublicationError("Invalid backtest result fingerprint.")
 
 
-def _publication_metrics_json(result: BacktestResult) -> str | None:
+def _publication_metrics_json(
+    result: BacktestResult, products: tuple[str, ...] | None = None
+) -> str | None:
     """Leave undefined advisory ratios absent without rejecting valid ledger evidence."""
     try:
-        return compute_performance_metrics(result).model_dump_json()
+        return compute_performance_metrics(result, covered_product_ids=products).model_dump_json()
     except ValueError:
         return None

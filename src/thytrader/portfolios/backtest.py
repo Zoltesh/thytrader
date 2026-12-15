@@ -4,8 +4,8 @@ A portfolio backtest runs every sleeve through the unified backtest model (ADR 0
 its own fixed capital slice (``weight * capital_quote``) over one common evaluation
 window, then combines the sleeve equity curves (ADR 0088). The canonical result is
 content-addressed like a backtest result and references every child result fingerprint.
-Sleeves are simulated independently: portfolio caps and cross-sleeve interactions are
-not simulated, and the result says so in ``disclosures``.
+The baseline combines independent sleeves. A separate optional replay shares the fee
+history and portfolio limits. Both have explicit ``disclosures``.
 """
 
 from __future__ import annotations
@@ -37,13 +37,16 @@ from thytrader.evaluation.models import (
     IndicatorTimeframeDataset,
     ReferenceInstrumentDataset,
     StrictDecimalInputText,
+    VolumeFeeSchedule,
     reject_removed_engine_selection,
 )
+from thytrader.evaluation.stress import ExecutionStress
 from thytrader.market_data.models import DatasetTimeframe
 from thytrader.market_data.products import SpotQuoteCurrency
-from thytrader.portfolios.models import require_utc, utc_text
+from thytrader.portfolios.models import PortfolioLimits, require_utc, utc_text
 from thytrader.portfolios.values import RevisionNumber
 from thytrader.portfolios.vocabulary import MAX_SLEEVES, PORTFOLIO_BACKTEST_CONTRACT, PortfolioMode
+from thytrader.research.equity_sampling import sample_equity
 from thytrader.research.jobs import ResearchJobStatus
 
 PortfolioBacktestContract = Literal["thytrader-portfolio-backtest-v1"]
@@ -116,10 +119,17 @@ class PortfolioBacktestRequest(_FrozenModel):
     """
 
     revision: RevisionNumber | None = None
+    shared_account: bool = Field(default=False, strict=True, exclude_if=lambda value: not value)
     maker_fee_rate: StrictDecimalInputText
     taker_fee_rate: StrictDecimalInputText
     fixed_slippage_bps: StrictDecimalInputText
     spread_bps: StrictDecimalInputText | None = None
+    volume_fee_schedule: VolumeFeeSchedule | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+    execution_stress: ExecutionStress | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
     evaluation_start: datetime | None = None
     evaluation_end: datetime | None = None
     datasets: tuple[SleeveDatasetOverride, ...] = Field(default=(), max_length=MAX_SLEEVES)
@@ -149,6 +159,8 @@ class PortfolioBacktestRequest(_FrozenModel):
         """Return the validated cost assumptions every sleeve shares."""
         return CostAssumptions(
             maker_fee_rate=self.maker_fee_rate,
+            execution_stress=self.execution_stress,
+            volume_fee_schedule=self.volume_fee_schedule,
             taker_fee_rate=self.taker_fee_rate,
             fixed_slippage_bps=self.fixed_slippage_bps,
             spread_bps=self.spread_bps if self.spread_bps is not None else "0",
@@ -185,6 +197,7 @@ class PortfolioBacktestPlan(_FrozenModel):
     evaluation_end: datetime
     costs: CostAssumptions
     sleeves: tuple[PlannedSleeve, ...] = Field(min_length=1, max_length=MAX_SLEEVES)
+    replay_limits: PortfolioLimits | None = Field(default=None, exclude_if=lambda v: v is None)
 
     @field_validator("evaluation_start", "evaluation_end")
     @classmethod
@@ -333,6 +346,20 @@ class PortfolioEquityPoint(_FrozenModel):
         return utc_text(value)
 
 
+class SharedAccountReplay(_FrozenModel):
+    """A second simulation of all strategies against one fee history and portfolio policy."""
+
+    limits: PortfolioLimits
+    final_equity: ResultDecimalText
+    total_net_pnl: ResultDecimalText
+    total_return_fraction: ResultDecimalText
+    maximum_drawdown_fraction: ResultDecimalText
+    total_fees: ResultDecimalText
+    trade_count: int = Field(ge=0)
+    breaker: Literal["daily_loss", "drawdown"] | None = None
+    fee_tier_intervals: tuple[int, ...] = Field(max_length=65)
+
+
 class PortfolioBacktestResult(_FrozenModel):
     """Canonical combined result of one portfolio backtest."""
 
@@ -357,6 +384,9 @@ class PortfolioBacktestResult(_FrozenModel):
     basket: PortfolioBasketBenchmark
     equity_curve: tuple[PortfolioEquityPoint, ...] = Field(min_length=2)
     disclosures: tuple[str, ...] = Field(min_length=1)
+    account_replay: SharedAccountReplay | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @field_validator("evaluation_start", "evaluation_end")
     @classmethod
@@ -430,25 +460,8 @@ class PortfolioBacktestJob(_FrozenModel):
 def downsample_curve(
     points: tuple[PortfolioEquityPoint, ...], max_points: int
 ) -> tuple[PortfolioEquityPoint, ...]:
-    """Thin a curve for display, keeping the first, last, and each bucket's low and high.
-
-    Display only: canonical results and fingerprints always keep every grid point. Each of
-    ``(max_points - 2) // 2`` buckets keeps its lowest and highest equity point in time
-    order, so drawdowns stay visible.
-    """
-    if max_points < 4 or len(points) <= max_points:
-        return points
-    inner = points[1:-1]
-    buckets = max(1, (max_points - 2) // 2)
-    size = -(-len(inner) // buckets)
-    kept: list[PortfolioEquityPoint] = [points[0]]
-    for start in range(0, len(inner), size):
-        bucket = inner[start : start + size]
-        low = min(bucket, key=lambda point: Decimal(point.equity))
-        high = max(bucket, key=lambda point: Decimal(point.equity))
-        kept.extend(sorted({low.at: low, high.at: high}.values(), key=lambda point: point.at))
-    kept.append(points[-1])
-    return tuple(kept)
+    """Keep the combined curve's worst percentage drawdown in the display sample."""
+    return sample_equity(points, max_points)
 
 
 def canonical_portfolio_backtest_bytes(result: PortfolioBacktestResult) -> bytes:

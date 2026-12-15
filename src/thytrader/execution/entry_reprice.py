@@ -21,6 +21,7 @@ from thytrader.execution.entry_sizing import (
     _await_maker_limit,
     _signal_intent_key,
     _size_entry_or_add,
+    _sizing_snapshot,
     _with_pending_levels,
 )
 from thytrader.execution.reconcile import ingest_order_fills
@@ -48,6 +49,7 @@ from thytrader.trading.models import (
     RuntimePhase,
     with_runtime,
 )
+from thytrader.trading.sizing import quantize_to_increment
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -190,39 +192,51 @@ async def _reprice_entry(
         )
     side = PositionSide(strategy.entry.side)
     sized = _size_entry_or_add(
-        snapshot,
+        await _sizing_snapshot(snapshot, store),
         strategy=strategy,
         product=product,
         entry_price=entry_price,
         atr=atr,
         side=side,
         is_pyramid_add=is_pyramid,
-        # Preserve legacy reprice sizing when the strategy has not enabled the new guard;
-        # a futures entry always sizes with its fee evidence, as its first entry does.
-        fee_profile=(
-            fee_profile
-            if strategy.entry.economic_guard is not None
-            or is_futures_product_id(product.product_id)
-            else None
-        ),
+        fee_profile=fee_profile,
     )
     if isinstance(sized, EntrySkipReason):
         note_entry_skip(sized)
         return await _abandon_reprice(
             snapshot, store=store, strategy=strategy, is_pyramid=is_pyramid
         )
-    stop_price, target_price = _legal_reprice_geometry(
-        side=side,
-        entry_price=entry_price,
-        stop_price=sized.stop_price,
-        target_price=sized.target_price,
+    # Price, size, risk admission and submission must describe the same order.
+    # A cancel can race a partial fill. Never increase the unfilled remainder.
+    entry_price = sized.entry_price
+    remaining_qty = quantize_to_increment(
+        min(remaining_qty, sized.quantity), product.base_increment
     )
+    notional = entry_price * remaining_qty
+    stop_price, target_price = sized.stop_price, sized.target_price
+    if (
+        remaining_qty <= 0
+        or remaining_qty < product.base_min_size
+        or notional < max(product.quote_min_size, Decimal(strategy.sizing.min_quote_notional))
+        or notional > Decimal(strategy.sizing.max_quote_notional)
+        or (
+            target_price is not None
+            and (
+                target_price <= entry_price
+                if side is PositionSide.LONG
+                else target_price >= entry_price
+            )
+        )
+    ):
+        return await _abandon_reprice(
+            snapshot, store=store, strategy=strategy, is_pyramid=is_pyramid
+        )
     policy = risk_policy or compiled_default_risk_policy()
     admitted = await _entry_verdict(
         snapshot,
         store=store,
         product_id=product.product_id,
-        notional=entry_price * remaining_qty,
+        notional=notional,
         quantity=remaining_qty,
         risk_policy=policy,
         portfolio=portfolio,
@@ -396,29 +410,3 @@ async def _apply_cancel_race_fills(
     snapshot = await store.get_deployment(snapshot.deployment.id)
     current = next((item for item in snapshot.orders if item.id == order.id), current)
     return snapshot, current, current.filled_quantity <= applied_fill_quantity(snapshot, current.id)
-
-
-def _legal_reprice_geometry(
-    *,
-    side: PositionSide,
-    entry_price: Decimal,
-    stop_price: Decimal,
-    target_price: Decimal | None,
-) -> tuple[Decimal, Decimal | None]:
-    """Preserve remaining qty's legal stop/target; drop an obsolete target below a new buy.
-
-    A strategy without a take-profit keeps ``None``: there is no target to repair.
-    """
-    if target_price is None:
-        return stop_price, None
-    if side is PositionSide.LONG and target_price <= entry_price:
-        width = entry_price - stop_price
-        if width <= 0:
-            width = entry_price * Decimal("0.01")
-        return stop_price, entry_price + width
-    if side is PositionSide.SHORT and target_price >= entry_price:
-        width = stop_price - entry_price
-        if width <= 0:
-            width = entry_price * Decimal("0.01")
-        return stop_price, entry_price - width
-    return stop_price, target_price

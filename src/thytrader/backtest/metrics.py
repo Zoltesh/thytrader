@@ -6,6 +6,7 @@ the canonical simulation ledger and must not change result fingerprints.
 Formulas (risk-free rate 0):
 
 - Bar returns are ``equity[i] / equity[i-1] - 1`` on consecutive equity points.
+- A non-positive equity mark makes return-based ratios and growth undefined.
 - Annualization uses the median positive equity-curve timestamp delta as the bar
   clock: ``bars_per_year = 365 * 24 * 3600 / bar_seconds``.
 - Sharpe = mean(r) / sample_std(r) * sqrt(bars_per_year). Undefined when the
@@ -15,7 +16,13 @@ Formulas (risk-free rate 0):
   timestamp over a 365-day year.
 - Calmar = CAGR / abs(maximum_drawdown_fraction).
 - SQN = sqrt(n) * mean(R) / sample_std(R) where R is trade net_pnl / initial equity.
-- Buy-and-hold return is last_mark / first_mark - 1 (gross, no fees).
+- Buy-and-hold return is last_mark / first_mark - 1 (gross, no fees). Both equity
+  endpoints are flat, so the mark is the lexicographic first covered product. One
+  known product stays unlabeled. Several products label that symbol. An unnamed
+  multi-product mark omits the comparison.
+- ``exposure_fraction`` is position-bars / evaluation bars (average simultaneous
+  positions; it can exceed 1). ``time_in_market_fraction`` is the share of evaluation
+  bars with any position, and is present only when that share differs.
 """
 
 from __future__ import annotations
@@ -65,9 +72,7 @@ def series_ratio_metrics(
     from first-to-last timestamps over a 365-day year, and Calmar = CAGR / drawdown.
     """
     values = tuple(value for _instant, value in points)
-    returns = tuple(
-        current / previous - 1 for previous, current in pairwise(values) if previous != 0
-    )
+    returns = _bar_returns(values)
     deltas = [
         (current - previous).total_seconds()
         for (previous, _left), (current, _right) in pairwise(points)
@@ -80,7 +85,7 @@ def series_ratio_metrics(
     mean_r = _mean(returns)
     std_r = _sample_std(returns)
     downside = tuple(item for item in returns if item < 0)
-    cagr = _series_cagr(points)
+    cagr = _series_cagr(points) if returns else None
     return SeriesRatioMetrics(
         bar_seconds=bar_seconds,
         bars_per_year=bars_per_year,
@@ -106,9 +111,19 @@ def _series_cagr(points: Sequence[tuple[datetime, Decimal]]) -> Decimal | None:
     return (final / initial) ** (Decimal("1") / years) - 1
 
 
-def compute_performance_metrics(result: BacktestResult) -> BacktestPerformanceMetrics:
-    """Compute thytrader-performance-metrics-v1 from one reverified result."""
-    returns = _bar_returns(result.equity_curve)
+def compute_performance_metrics(
+    result: BacktestResult,
+    *,
+    covered_product_ids: Sequence[str] | None = None,
+) -> BacktestPerformanceMetrics:
+    """Compute thytrader-performance-metrics-v1 from one reverified result.
+
+    ``covered_product_ids`` is the full covered set when the caller knows it. ``None``
+    keeps the historical unlabeled gross comparison unless the curve itself shows an
+    unlabeled multi-product mark. One id stays unlabeled. Several ids label the
+    lexicographic first symbol. An empty set omits the comparison.
+    """
+    returns = _bar_returns(tuple(Decimal(point.equity) for point in result.equity_curve))
     bar_seconds = _median_bar_seconds(result.equity_curve)
     bars_per_year = (
         None if bar_seconds is None or bar_seconds <= 0 else _SECONDS_PER_YEAR / bar_seconds
@@ -117,14 +132,12 @@ def compute_performance_metrics(result: BacktestResult) -> BacktestPerformanceMe
     std_r = _sample_std(returns)
     downside = tuple(item for item in returns if item < 0)
     initial = Decimal(result.summary.initial_equity)
-    cagr = _cagr(result)
+    cagr = _cagr(result) if returns else None
     drawdown = Decimal(result.summary.maximum_drawdown_fraction)
     trade_returns = (
         tuple(Decimal(trade.net_pnl) / initial for trade in result.trades) if initial else ()
     )
-    first_mark = Decimal(result.equity_curve[0].mark_price)
-    last_mark = Decimal(result.equity_curve[-1].mark_price)
-    buy_hold = None if first_mark == 0 else last_mark / first_mark - 1
+    buy_hold, benchmark_symbol = _gross_buy_and_hold(result, covered_product_ids)
     return BacktestPerformanceMetrics(
         metrics_contract_version="thytrader-performance-metrics-v1",
         result_fingerprint=backtest_result_fingerprint(result),
@@ -144,19 +157,78 @@ def compute_performance_metrics(result: BacktestResult) -> BacktestPerformanceMe
         exposure_fraction=canonical_decimal(
             Decimal(result.summary.exposure_bars) / Decimal(result.summary.evaluation_bars)
         ),
+        time_in_market_fraction=_optional_decimal(_time_in_market_fraction(result)),
         buy_and_hold_return_fraction=_optional_decimal(buy_hold),
+        buy_and_hold_product_id=benchmark_symbol,
     )
 
 
-def _bar_returns(curve: tuple[EquityPoint, ...]) -> tuple[Decimal, ...]:
-    """Return period returns between consecutive equity marks."""
-    returns: list[Decimal] = []
-    for previous, current in pairwise(curve):
-        start = Decimal(previous.equity)
-        if start == 0:
-            continue
-        returns.append(Decimal(current.equity) / start - 1)
-    return tuple(returns)
+def _gross_buy_and_hold(
+    result: BacktestResult,
+    covered_product_ids: Sequence[str] | None,
+) -> tuple[Decimal | None, str | None]:
+    """Return the gross endpoint fraction and the symbol those flat marks use."""
+    first_mark = Decimal(result.equity_curve[0].mark_price)
+    last_mark = Decimal(result.equity_curve[-1].mark_price)
+    if first_mark == 0:
+        return None, None
+    fraction = last_mark / first_mark - 1
+    if covered_product_ids is not None:
+        symbols = tuple(dict.fromkeys(symbol for symbol in covered_product_ids if symbol))
+        if not symbols:
+            return None, None
+        if len(symbols) == 1:
+            return fraction, None
+        return fraction, min(symbols)
+    if _unlabeled_multi_product_mark(result):
+        return None, None
+    return fraction, None
+
+
+def _unlabeled_multi_product_mark(result: BacktestResult) -> bool:
+    """True when inventory is marked while base quantity is flat.
+
+    One open product records its quantity. Several open products record quantity 0
+    and still add inventory to equity, and both endpoints use the lexicographic
+    first symbol. That mark is not a named benchmark.
+    """
+    for point in result.equity_curve:
+        if Decimal(point.base_quantity) == 0 and Decimal(point.equity) != Decimal(point.cash):
+            return True
+    return False
+
+
+def _time_in_market_fraction(result: BacktestResult) -> Decimal | None:
+    """Share of evaluation bars with any position, when it differs from exposure.
+
+    ``exposure_fraction`` sums holding bars, so overlapping positions count more than
+    once. This is the union of those bars. It is omitted when the two figures match,
+    which leaves the historical metrics payload unchanged.
+    """
+    bars = result.summary.evaluation_bars
+    if bars <= 0 or not result.trades:
+        return None
+    # End-exclusive intervals, with a minimum one bar for a same-bar stop.
+    # Count the union without expanding a long hold into one object per bar.
+    index = {point.candle_starts_at: i for i, point in enumerate(result.equity_curve)}
+    end = occupied = 0
+    for trade in sorted(result.trades, key=lambda trade: trade.entry.candle_starts_at):
+        start = index.get(trade.entry.candle_starts_at)
+        if start is None:
+            return None
+        until = min(bars, start + max(1, trade.holding_bars))
+        occupied += max(0, until - max(start, end))
+        end = max(end, until)
+    if occupied == result.summary.exposure_bars:
+        return None
+    return Decimal(occupied) / bars
+
+
+def _bar_returns(values: tuple[Decimal, ...]) -> tuple[Decimal, ...]:
+    """Withhold percentage ratios across insolvency, where returns reverse sign."""
+    if any(value <= 0 for value in values):
+        return ()
+    return tuple(current / previous - 1 for previous, current in pairwise(values))
 
 
 def _median_bar_seconds(curve: tuple[EquityPoint, ...]) -> Decimal | None:
@@ -213,7 +285,7 @@ def _cagr(result: BacktestResult) -> Decimal | None:
     """Compound annual growth from first-to-last equity timestamps."""
     initial = Decimal(result.summary.initial_equity)
     final = Decimal(result.summary.final_equity)
-    if initial <= 0:
+    if initial <= 0 or final <= 0:
         return None
     elapsed = result.equity_curve[-1].candle_starts_at - result.equity_curve[0].candle_starts_at
     years = Decimal(str(elapsed.total_seconds())) / _SECONDS_PER_YEAR

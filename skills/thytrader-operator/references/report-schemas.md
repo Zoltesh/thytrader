@@ -761,3 +761,23 @@ and zero attempts spent; a `failed` row stays `failed` (ADR 0139). The `configur
 payload carries `yaml_invalid`; when true its component is `degraded`
 (`YAML_INVALID_PREVIOUS_IN_FORCE`): the file on disk does not load and the last valid settings
 remain in force.
+
+## Paper fees and backtest comparisons
+
+`readiness` checks active paper spot books against spot rates and paper futures books
+against futures rates. A missing required schedule yields `FEE_EVIDENCE_UNAVAILABLE`
+and identifies the affected market. A successful read for the other market still permits
+that comparison. `PAPER_FEE_ASSUMPTION_MORE_OPTIMISTIC` identifies a lower modeled rate.
+Check maker and taker gaps separately. The summary shows spot when both are required.
+The percentage comparison alone cannot verify fixed contract charges.
+
+For `performance --result-fingerprint`, `metrics.exposure_fraction` is position-bars
+per evaluation bar. Overlap can take it above one. When present,
+`metrics.time_in_market_fraction` is the share of bars holding any position. Freshly
+computed metrics omit that field when both values coincide. For multi-product runs
+`metrics.buy_and_hold_product_id` labels the gross comparison, using the alphabetically
+first covered market at both flat endpoints. A missing gross return means comparison
+data was unavailable. For older summaries, verify full metrics before naming the market.
+
+Sharpe, Sortino, annualized volatility, CAGR and Calmar are unavailable if equity reaches
+zero or becomes negative at any point in the simulation.

@@ -27,6 +27,7 @@ from thytrader.backtest.results import (
     BacktestResultNotFoundError,
     BacktestResultUnavailableError,
     BacktestSourceSpecificationReader,
+    benchmark_products,
 )
 from thytrader.market_data.models import parse_candle_interval
 from thytrader.market_data.products import SpotQuoteCurrency, quote_currency
@@ -125,8 +126,9 @@ async def _backtest_performance(
         )
         return _empty_performance(now, (component,))
     summary = result.summary
+    window, products = await _backtest_window(diagnostics, result)
     try:
-        metrics = compute_performance_metrics(result)
+        metrics = compute_performance_metrics(result, covered_product_ids=products)
     except TypeError, ValueError:
         metrics = None
     component = ComponentReport(
@@ -151,7 +153,7 @@ async def _backtest_performance(
         total_spread_cost=summary.total_spread_cost,
         evaluation_bars=summary.evaluation_bars,
         metrics=metrics,
-        window=await _backtest_window(diagnostics, result),
+        window=window,
         cost_attribution=compute_cost_attribution(result),
     )
     return PerformanceReport(
@@ -167,16 +169,17 @@ async def _backtest_performance(
 
 async def _backtest_window(
     diagnostics: OperatorDiagnostics, result: BacktestResult
-) -> BacktestEvaluationWindow | None:
+) -> tuple[BacktestEvaluationWindow | None, tuple[str, ...] | None]:
     """Best-effort evaluated window from the result's run; never hides the result."""
     store = diagnostics.backtests
     if not isinstance(store, BacktestSourceSpecificationReader):
-        return None
+        return None, None
     try:
         specification = await store.load_source_specification(result)
-        return backtest_evaluation_window(specification, result.summary.evaluation_bars)
+        products = await benchmark_products(store, specification)
+        return backtest_evaluation_window(specification, result.summary.evaluation_bars), products
     except Exception:  # noqa: BLE001 - the window is advisory; the summary stands alone.
-        return None
+        return None, None
 
 
 async def _deployment_performance(

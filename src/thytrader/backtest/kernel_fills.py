@@ -46,8 +46,15 @@ def _fill_resting_entry(
     cash: Decimal,
     tally: _Tally,
 ) -> Decimal:
-    """Open or scale into the book; a fill the shared cash can no longer fund is refused."""
+    """Open or scale into the book; a fill the shared cash can no longer fund is refused.
+
+    An add whose position has closed is refused rather than opening a new book: it was
+    sized against that position's stop and target, which no longer exist.
+    """
     position = book.position
+    if position is None and pending.is_pyramid_add:
+        tally.entries_refused_at_fill += 1
+        return cash
     if position is not None:
         scaled, cash = _scale_in(pending, position=position, cash=cash, costs=costs)
         # ``_scale_in`` hands back the unchanged position when cash cannot fund the add.
@@ -92,18 +99,21 @@ def _open_position(
             return None, cash
         unit_fee = terms.fee_per_contract / terms.contract_size
     notional = quantity * quote.price
-    fee = notional * costs.maker_fee_rate
+    maker = costs.maker_fee_rate if pending.maker_fee_rate is None else pending.maker_fee_rate
+    fee = notional * maker
     if unit_fee is not None:
         fee += quantity * unit_fee
     if terms is None and not short and notional + fee > cash:
         return None, cash
+    if costs.ledger is not None:
+        costs.ledger.record(notional)
     entry = BacktestFill(
         candle_starts_at=candle.starts_at,
         price=canonical_decimal(quote.price),
         quantity=canonical_decimal(quantity),
         notional=canonical_decimal(notional),
         fee=canonical_decimal(fee),
-        fee_rate=canonical_decimal(costs.maker_fee_rate),
+        fee_rate=canonical_decimal(maker),
     )
     next_cash = cash + notional - fee if short else cash - notional - fee
     return (
@@ -132,7 +142,8 @@ def _scale_in(
     quote = costs.fill_model.maker(pending.limit_price)
     add_quantity = pending.quantity
     notional = add_quantity * quote.price
-    fee = notional * costs.maker_fee_rate
+    maker = costs.maker_fee_rate if pending.maker_fee_rate is None else pending.maker_fee_rate
+    fee = notional * maker
     if not short and notional + fee > cash:
         return position, cash
     quantity = Decimal(position.entry.quantity) + add_quantity
@@ -140,13 +151,19 @@ def _scale_in(
         Decimal(position.entry.price) * Decimal(position.entry.quantity)
         + quote.price * add_quantity
     ) / quantity
+    if costs.ledger is not None:
+        costs.ledger.record(notional)
     entry = BacktestFill(
         candle_starts_at=position.entry.candle_starts_at,
         price=canonical_decimal(entry_price),
         quantity=canonical_decimal(quantity),
         notional=canonical_decimal(quantity * entry_price),
         fee=canonical_decimal(Decimal(position.entry.fee) + fee),
-        fee_rate=position.entry.fee_rate,
+        fee_rate=(
+            position.entry.fee_rate
+            if Decimal(position.entry.fee_rate) == maker
+            else canonical_decimal((Decimal(position.entry.fee) + fee) / (quantity * entry_price))
+        ),
     )
     next_cash = cash + notional - fee if short else cash - notional - fee
     return replace(position, entry=entry, add_count=position.add_count + 1), next_cash

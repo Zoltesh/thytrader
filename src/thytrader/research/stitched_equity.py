@@ -14,6 +14,8 @@ from pydantic import (
     field_serializer,
 )
 
+from thytrader.research.equity_sampling import sample_equity
+
 if TYPE_CHECKING:
     from thytrader.backtest.models import BacktestResult
 
@@ -207,23 +209,5 @@ SUMMARY_STITCHED_POINTS = 200
 def downsample_stitched_points(
     points: tuple[StitchedEquityPoint, ...], max_points: int = SUMMARY_STITCHED_POINTS
 ) -> tuple[StitchedEquityPoint, ...]:
-    """Thin a stitched OOS path for display like the portfolio chart does.
-
-    Keeps the first and last mark and, for each of ``(max_points - 2) // 2`` buckets, the
-    lowest and highest equity mark in time order, so drawdowns stay visible. Display
-    only: the canonical study keeps every mark and its fingerprint is unchanged.
-    """
-    if max_points < 4 or len(points) <= max_points:
-        return points
-    inner = points[1:-1]
-    buckets = max(1, (max_points - 2) // 2)
-    size = -(-len(inner) // buckets)
-    kept: list[StitchedEquityPoint] = [points[0]]
-    for start in range(0, len(inner), size):
-        bucket = inner[start : start + size]
-        low = min(bucket, key=lambda point: Decimal(point.equity))
-        high = max(bucket, key=lambda point: Decimal(point.equity))
-        unique = {low.candle_starts_at: low, high.candle_starts_at: high}
-        kept.extend(sorted(unique.values(), key=lambda point: point.candle_starts_at))
-    kept.append(points[-1])
-    return tuple(kept)
+    """Keep endpoints and the worst drawdown without changing the stored study."""
+    return sample_equity(points, max_points)

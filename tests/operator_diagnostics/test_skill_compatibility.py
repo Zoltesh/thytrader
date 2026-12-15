@@ -380,6 +380,13 @@ def test_portfolio_skill_requires_confirm_and_denies_deployment() -> None:
     assert "/api/v1/portfolios" in skill
     assert "thytrader-portfolio-backtest-v1" in skill
     assert "not simulated" in skill
+    for marker in (
+        "--shared-account",
+        "--volume-fee-schedule-file",
+        "--execution-stress-file",
+        "account_replay",
+    ):
+        assert marker in skill
     assert "cannot deploy" in skill.lower()
     assert "do not edit" in skill.lower()
     assert "0088-portfolio-model-and-portfolio-backtest" in skill

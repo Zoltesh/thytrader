@@ -156,6 +156,7 @@ def window_submission_request(
         fixed_slippage_bps=request.fixed_slippage_bps,
         spread_bps=request.spread_bps,
         execution_stress=request.execution_stress,
+        volume_fee_schedule=request.volume_fee_schedule,
     )
 
 

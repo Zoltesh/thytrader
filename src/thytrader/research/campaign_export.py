@@ -30,6 +30,7 @@ def campaign_csv(record: CampaignRecord) -> str:
             "slippage_bps",
             "spread_bps",
             "execution_stress",
+            "volume_fee_schedule",
             "trade_count",
             "net_return_fraction",
             "maximum_drawdown_fraction",
@@ -59,6 +60,9 @@ def campaign_csv(record: CampaignRecord) -> str:
                 ""
                 if request.execution_stress is None
                 else request.execution_stress.model_dump_json(),
+                ""
+                if request.volume_fee_schedule is None
+                else request.volume_fee_schedule.model_dump_json(),
                 "" if result is None else result.summary.trade_count,
                 "" if result is None else result.summary.total_return_fraction,
                 "" if result is None else result.summary.maximum_drawdown_fraction,

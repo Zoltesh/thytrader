@@ -6,7 +6,7 @@ and can stop on the fill bar. This kernel reproduces that loop over completed OH
 
 1. A ``matched`` close-time signal rests a limit at that bar's close (buy for longs, sell
    for shorts), sized by ATR risk. It never fills on the signal bar.
-2. A later bar fills the resting limit iff it trades through (``low <= limit`` for longs,
+2. By default, a later bar with trades fills the limit on a touch (``low <= limit`` for longs,
    ``high >= limit`` for shorts) at the posted price with the **maker** fee, no slippage,
    and no spread. Unfilled bars count toward ``max_entry_wait_bars``; expiry cancels (with
    at least one bar of cooldown) or reprices at the expiry bar's close.
@@ -57,7 +57,12 @@ from pydantic import ValidationError
 
 from thytrader.backtest.broker import FillModel
 from thytrader.backtest.kernel_bars import _bar_interval, _candle_map
-from thytrader.backtest.kernel_entries import _match_entry, _maybe_rest_entry, _size_entry
+from thytrader.backtest.kernel_entries import (
+    _match_entry,
+    _maybe_rest_entry,
+    _size_entry,
+    _strategy_exposure_room,
+)
 from thytrader.backtest.kernel_exits import (
     _manage_position,
     _match_take_profit,
@@ -89,6 +94,7 @@ from thytrader.backtest.models import (
     EquityPoint,
 )
 from thytrader.backtest.research_validity import collect_backtest_validity_limits
+from thytrader.backtest.volume_fees import RollingFees
 from thytrader.evaluation.models import (
     BACKTEST_ENGINE,
     ResearchRunSpecification,
@@ -273,7 +279,13 @@ def _simulate_books(
         )
         for product_id in product_ids
     }
+    schedule = specification.costs.volume_fee_schedule
+    if schedule is not None:
+        tally.fee_tier_bars = [0] * (1 + len(schedule.tiers))
     costs = _Costs(
+        ledger=RollingFees(specification.costs, specification.evaluation.starts_at)
+        if schedule
+        else None,
         maker_fee_rate=Decimal(specification.costs.maker_fee_rate),
         taker_fee_rate=Decimal(specification.costs.taker_fee_rate),
         slippage_bps=Decimal(specification.costs.fixed_slippage_bps),
@@ -287,33 +299,21 @@ def _simulate_books(
     equity_curve: list[EquityPoint] = []
     evaluation_span = specification.evaluation.ends_at - specification.evaluation.starts_at
     evaluation_bars = int(evaluation_span / bar)
-    max_books = strategy.portfolio_limits.max_concurrent_positions
-
     for offset in range(evaluation_bars):
         starts_at = specification.evaluation.starts_at + bar * offset
+        costs = costs.at(starts_at + bar, tally)
         for product_id in product_ids:
-            book = books[product_id]
-            cash = _process_bar(
-                book,
-                book.candle_by_start[starts_at],
+            cash = _advance_book(
+                books[product_id],
+                books=books,
+                starts_at=starts_at,
                 offset=offset,
                 strategy=strategy,
                 costs=costs,
                 cash=cash,
-                bar_duration=bar,
+                bar=bar,
                 trades=trades,
                 tally=tally,
-            )
-            _maybe_rest_entry(
-                book,
-                book.records[starts_at],
-                strategy=strategy,
-                costs=costs,
-                cash=cash,
-                limit_price=book.candle_by_start[starts_at].close,
-                may_open_book=sum(1 for item in books.values() if item.is_open) < max_books,
-                tally=tally,
-                expiry_window=_in_expiry_window(costs, starts_at + bar),
             )
         equity_curve.append(
             _equity_point(
@@ -326,26 +326,10 @@ def _simulate_books(
         )
 
     ends_at = specification.evaluation.ends_at
-    for product_id in product_ids:
-        book = books[product_id]
-        if book.pending is not None:
-            tally.entries_unfilled_at_end += 1
-        book.pending = None
-        if book.position is None:
-            continue
-        end_candle = book.candle_by_start[ends_at]
-        trade, cash = _close_position(
-            book.position,
-            end_candle,
-            cash=cash,
-            quote=_taker_exit_quote(book.position, end_candle.open, costs),
-            reason="evaluation_end",
-            fee_rate=costs.taker_fee_rate,
-            bar_duration=bar,
-        )
-        trades.append(trade)
-        tally.closed(trade)
-        book.position = None
+    costs = costs.at(ends_at)
+    cash = _finish_books(
+        books, ends_at=ends_at, cash=cash, costs=costs, bar=bar, trades=trades, tally=tally
+    )
     equity_curve.append(
         _equity_point(
             ends_at,
@@ -389,6 +373,100 @@ def _simulate_books(
     return result, tally.diagnostics()
 
 
+def _advance_book(
+    book: _Book,
+    *,
+    books: Mapping[str, _Book],
+    starts_at: datetime,
+    offset: int,
+    strategy: StrategyDefinition,
+    costs: _Costs,
+    cash: Decimal,
+    bar: timedelta,
+    trades: list[BacktestTrade],
+    tally: _Tally,
+    account_room: Decimal | None = None,
+) -> Decimal:
+    """Run one product step on either a standalone clock or a portfolio's merged clock.
+
+    Account room excludes this book. Recompute its own commitment after matching or
+    exiting, so an add cannot reuse funds just consumed by its parent.
+    """
+    candle = book.candle_by_start[starts_at]
+
+    def room() -> Decimal | None:
+        """Compute room from the latest inventory and shared cash at this step."""
+        if costs.futures is not None:
+            return None
+        remaining = _strategy_exposure_room(
+            books.values(), strategy=strategy, cash=cash, replacing=book
+        )
+        if account_room is None:
+            return remaining
+        own = Decimal(book.position.entry.notional) if book.position is not None else Decimal(0)
+        return min(remaining, account_room - own)
+
+    cash = _process_bar(
+        book,
+        candle,
+        offset=offset,
+        strategy=strategy,
+        costs=costs,
+        cash=cash,
+        bar_duration=bar,
+        trades=trades,
+        tally=tally,
+        exposure_room=room() if book.pending is not None else None,
+    )
+    _maybe_rest_entry(
+        book,
+        book.records[starts_at],
+        strategy=strategy,
+        costs=costs,
+        cash=cash,
+        limit_price=candle.close,
+        may_open_book=sum(1 for item in books.values() if item.is_open)
+        < strategy.portfolio_limits.max_concurrent_positions,
+        tally=tally,
+        expiry_window=_in_expiry_window(costs, starts_at + bar),
+        exposure_room=room(),
+    )
+    return cash
+
+
+def _finish_books(
+    books: Mapping[str, _Book],
+    *,
+    ends_at: datetime,
+    cash: Decimal,
+    costs: _Costs,
+    bar: timedelta,
+    trades: list[BacktestTrade],
+    tally: _Tally,
+) -> Decimal:
+    """Cancel pending orders and liquidate at the terminal open on either clock."""
+    for book in books.values():
+        if book.pending is not None:
+            tally.entries_unfilled_at_end += 1
+        book.pending = None
+        if book.position is None:
+            continue
+        end_candle = book.candle_by_start[ends_at]
+        trade, cash = _close_position(
+            book.position,
+            end_candle,
+            cash=cash,
+            quote=_taker_exit_quote(book.position, end_candle.open, costs),
+            reason="evaluation_end",
+            fee_rate=costs.taker_fee_rate,
+            bar_duration=bar,
+        )
+        trades.append(trade)
+        tally.closed(trade)
+        book.position = None
+    return cash
+
+
 def _process_bar(
     book: _Book,
     candle: Candle,
@@ -400,6 +478,7 @@ def _process_bar(
     bar_duration: timedelta,
     trades: list[BacktestTrade],
     tally: _Tally,
+    exposure_room: Decimal | None = None,
 ) -> Decimal:
     """Match the resting entry, then manage the open position (stop first), then the target.
 
@@ -417,7 +496,14 @@ def _process_bar(
         _record_close(book, trade, strategy=strategy, trades=trades, tally=tally)
         return cash
     cash = _match_entry(
-        book, candle, offset=offset, strategy=strategy, costs=costs, cash=cash, tally=tally
+        book,
+        candle,
+        offset=offset,
+        strategy=strategy,
+        costs=costs,
+        cash=cash,
+        tally=tally,
+        exposure_room=exposure_room,
     )
     trade, cash = _liquidate(book, candle, costs=costs, cash=cash, bar_duration=bar_duration)
     if trade is None:
@@ -437,6 +523,8 @@ def _process_bar(
             bar_duration=bar_duration,
         )
     _record_close(book, trade, strategy=strategy, trades=trades, tally=tally)
+    if trade is not None and costs.ledger is not None:
+        costs.ledger.record(Decimal(trade.exit.notional))
     return _charge_funding(book, candle, costs=costs, cash=cash, bar_duration=bar_duration)
 
 
@@ -448,11 +536,18 @@ def _record_close(
     trades: list[BacktestTrade],
     tally: _Tally,
 ) -> None:
-    """Record one closed trade and start the strategy's cooldown."""
+    """Record one closed trade, cancel a working add on it, and start the cooldown.
+
+    An add belongs to the position it scales; paper cancels it when that position exits,
+    so it never reopens the book later, during cooldown or otherwise.
+    """
     if trade is not None:
         trades.append(trade)
         tally.closed(trade)
         book.cooldown_bars = strategy.entry.cooldown_bars
+        if book.pending is not None and book.pending.is_pyramid_add:
+            book.pending = None
+            tally.entries_expired += 1
 
 
 def _validated_inputs(
