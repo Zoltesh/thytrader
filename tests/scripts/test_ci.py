@@ -20,6 +20,9 @@ def test_every_suite_runs_once_and_new_files_have_a_home() -> None:
     matrix = jobs["pytest"]["strategy"]["matrix"]["include"]
     assert Counter(item["suite"] for item in matrix) == Counter(ci.SUITES)
     assert all(item["workers"] > 0 for item in matrix)
+    tests = Path(__file__).resolve().parents[1]
+    assigned = {ci.suite_for(path.relative_to(tests)) for path in tests.rglob("test_*.py")}
+    assert assigned == set(ci.SUITES)
     assert ci.suite_for(Path("new_package/test_new.py")) == "core"
     assert ci.suite_for(Path("test_top_level.py")) == "core"
     assert ci.suite_for(Path("persistence/test_migration_new.py")) == "migrations"

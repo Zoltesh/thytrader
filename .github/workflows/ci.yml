@@ -33,8 +33,11 @@ jobs:
         include:
           - { suite: api, workers: 4 }
           - { suite: database, workers: 4 }
+          - { suite: operations, workers: 4 }
           - { suite: migrations, workers: 4 }
           - { suite: research-worker, workers: 3 }
+          - { suite: markets, workers: 4 }
+          - { suite: execution, workers: 4 }
           - { suite: core, workers: 4 }
     services:
       postgres:
@@ -87,8 +90,12 @@ jobs:
           -n "$WORKERS" --dist worksteal --max-worker-restart=0 --durations=10 -q
 
   web-checks:
-    name: Web lint and types
+    name: Web (${{ matrix.task }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [lint, check]
     defaults:
       run:
         working-directory: web
@@ -100,9 +107,9 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
-      - run: npm run lint
-      - run: npm run check
+      - run: npm run ${{ matrix.task }}
       - name: Dependency audit (informational)
+        if: matrix.task == 'check'
         run: npm audit --audit-level=high || true
 
   vitest:
@@ -128,7 +135,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v10.1.0
@@ -142,18 +149,20 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
         working-directory: web
-      - run: npx playwright install --only-shell chromium
+      - name: Build the Node server and install Chromium
         working-directory: web
-      - name: Production build (adapter-node)
-        run: npm run build
-        working-directory: web
+        run: |
+          npx playwright install --only-shell chromium &
+          browser=$!
+          npm run build
+          wait "$browser"
       - name: Run browser tests
         working-directory: web
         env:
           THYTRADER_E2E_BUILT: '1'
           UV_NO_SYNC: '1'
         run: >-
-          npm run test:e2e -- --fully-parallel --workers=2
+          npm run test:e2e -- --fully-parallel --workers=3
           --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   # Keep the original required check names. A failed, skipped or cancelled

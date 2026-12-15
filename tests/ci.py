@@ -9,21 +9,36 @@ from urllib.parse import urlsplit
 
 import pytest
 
-SUITES = ("api", "database", "migrations", "research-worker", "core")
+SUITES = (
+    "api",
+    "database",
+    "operations",
+    "migrations",
+    "research-worker",
+    "markets",
+    "execution",
+    "core",
+)
 _TESTS = Path(__file__).resolve().parent
 
 
 def suite_for(path: Path) -> str:
     """Choose exactly one job for a path relative to tests, including new packages."""
     package = path.parts[0]
-    if package in {"api", "operator_diagnostics"}:
+    if package == "api":
         return "api"
     if package == "persistence" and path.name.startswith("test_migration_"):
         return "migrations"
-    if package in {"alerts", "persistence", "fleet_control"}:
+    if package == "persistence" and path.name.startswith("test_postgres_"):
         return "database"
+    if package in {"alerts", "persistence", "fleet_control", "operator_diagnostics"}:
+        return "operations"
     if package == "research_worker":
         return "research-worker"
+    if package in {"market_data", "market_data_worker", "exchanges"}:
+        return "markets"
+    if package in {"execution", "execution_worker", "trading", "risk", "backtest", "strategies"}:
+        return "execution"
     return "core"
 
 
