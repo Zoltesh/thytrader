@@ -490,7 +490,7 @@ async def test_actual_pg_reuse_read_boundary_and_pending_cas(
         mode="live",
         product_id="BTC-USD",
         entry_kind="post_only_limit",
-        quantity="0.01",
+        quantity="0.03",
         limit_price="101",
         stop_price="90",
         take_profit_price="120",

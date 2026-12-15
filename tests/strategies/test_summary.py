@@ -11,11 +11,11 @@ from thytrader.strategies.summary import strategy_summary
 
 
 def test_notional_range_names_the_instrument_quote_currency() -> None:
-    """USDC strategies read '10-100 USDC'; no dollar sign is assumed."""
+    """New spot templates name the quote currency and keep the small-account floor."""
     usdc = strategy_summary(create_template_strategy(product_id="ETH-USDC"))
     usd = strategy_summary(create_template_strategy(product_id="ETH-USD"))
-    assert usdc.endswith("10-100 USDC")
-    assert usd.endswith("10-100 USD")
+    assert usdc.endswith("1-100 USDC")
+    assert usd.endswith("1-100 USD")
     assert "$" not in usdc
 
 

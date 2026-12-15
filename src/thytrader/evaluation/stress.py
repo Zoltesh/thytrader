@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from thytrader.evaluation.spot_rules import SpotProductRules
 from thytrader.market_data.no_trade import is_no_trade_bar
 
 if TYPE_CHECKING:
@@ -35,6 +36,26 @@ class ExecutionStress(BaseModel):
         pattern=r"^(?:0|1)(?:\.[0-9]+)?$",
         exclude_if=lambda value: value is None,
     )
+
+    spot_product_rules: tuple[SpotProductRules, ...] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=64,
+        exclude_if=lambda value: value is None,
+    )
+
+    @field_validator("spot_product_rules")
+    @classmethod
+    def ordered_spot_rules(
+        cls,
+        rules: tuple[SpotProductRules, ...] | None,
+    ) -> tuple[SpotProductRules, ...] | None:
+        """Bind each market once in canonical product order."""
+        if rules is not None:
+            ids = [rule.product_id for rule in rules]
+            if ids != sorted(set(ids)):
+                raise ValueError("spot_product_rules must be unique and sorted by product_id")
+        return rules
 
     @field_validator("max_entry_volume_fraction")
     @classmethod

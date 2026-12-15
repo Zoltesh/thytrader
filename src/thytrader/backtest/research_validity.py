@@ -16,6 +16,7 @@ ResearchValidityLimitCode = Literal[
     "signal_exit_at_close",
     "synthetic_no_trade_bars",
     "execution_stress",
+    "fixed_spot_product_rules",
     "futures_constant_margin",
     "futures_conservative_liquidation",
     "futures_shared_usdc_collateral",
@@ -52,6 +53,8 @@ def collect_backtest_validity_limits(
         limits.insert(0, "maker_touch_full_fill")
     else:
         limits.insert(0, "execution_stress")
+        if execution_stress.spot_product_rules is not None:
+            limits.append("fixed_spot_product_rules")
     if strategy.entry.side == "short" and not strategy.instrument.is_future:
         limits.append("spot_short_synthetic")
     if signal_exit_condition(strategy.exits) is not None:

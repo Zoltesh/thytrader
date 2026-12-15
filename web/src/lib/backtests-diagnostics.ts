@@ -43,6 +43,7 @@ const SKIP_REASON_LABELS: Record<string, string> = {
 	notional_below_minimum: 'Risk-sized order below min_quote_notional',
 	quantity_below_venue_minimum: 'Quantity below the venue minimum',
 	notional_below_venue_minimum: 'Notional below the venue minimum',
+	exit_below_venue_minimum: 'Half the entry could be too small to exit',
 	below_one_contract: 'Futures size rounds down to zero contracts'
 };
 

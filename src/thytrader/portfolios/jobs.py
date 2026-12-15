@@ -16,6 +16,7 @@ from dataclasses import dataclass
 import logging
 from typing import TYPE_CHECKING
 
+from thytrader.backtest.kernel_state import BacktestSimulationError
 from thytrader.backtest.submission import (
     BacktestSubmissionError,
     BacktestSubmissionRejectedError,
@@ -88,7 +89,7 @@ class PortfolioBacktestRunner:
             await self._fail(job_id, str(rejected), "sleeve backtest rejected")
         except BacktestSubmissionError:
             await self._fail(job_id, _UNAVAILABLE, "sleeve backtest unavailable")
-        except PortfolioCombinationError as error:
+        except (PortfolioCombinationError, BacktestSimulationError) as error:
             await self._fail(job_id, str(error), "combination")
         except Exception as error:  # noqa: BLE001 - a background job must record, not crash.
             _logger.warning("portfolio_backtest_failed error_class=%s", type(error).__name__)

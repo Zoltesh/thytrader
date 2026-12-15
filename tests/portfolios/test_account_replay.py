@@ -8,10 +8,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.backtest.test_kernel import _SIGNAL, _WARMUP, _bars, _run, _strategy, _with
+from tests.backtest.test_spot_product_rules import _rules
 from tests.portfolios.test_combine import _A, _B, _plan, _planned
 from thytrader.backtest.kernel import simulate_backtest
 from thytrader.backtest.models import backtest_result_fingerprint
 from thytrader.evaluation.models import VolumeFeeSchedule
+from thytrader.evaluation.stress import ExecutionStress
 from thytrader.portfolios.account_replay import replay_account
 from thytrader.portfolios.combine import SleeveRun
 from thytrader.portfolios.models import PortfolioLimits
@@ -21,7 +23,9 @@ if TYPE_CHECKING:
     from thytrader.portfolios.backtest import SharedAccountReplay
 
 
-def _replay(limits: PortfolioLimits, *, cycle: bool = False) -> SharedAccountReplay:
+def _replay(
+    limits: PortfolioLimits, *, cycle: bool = False, stress: ExecutionStress | None = None
+) -> SharedAccountReplay:
     """Two simultaneous orders are individually under the tier, jointly over it."""
     base = _strategy()
     strategy = (
@@ -37,6 +41,7 @@ def _replay(limits: PortfolioLimits, *, cycle: bool = False) -> SharedAccountRep
     costs = spec.costs.model_copy(
         update={
             "volume_fee_schedule": schedule,
+            "execution_stress": stress,
             "maker_fee_rate": "0.01" if cycle else "0.001",
             "taker_fee_rate": "0.01" if cycle else "0.002",
         }
@@ -75,6 +80,15 @@ def _replay(limits: PortfolioLimits, *, cycle: bool = False) -> SharedAccountRep
             return bars
 
     return replay_account(plan, runs, [(spec, strategy)] * 2, Candles())
+
+
+def test_replay_retains_each_childs_spot_minimum_from_the_shared_catalog() -> None:
+    """A separate product in the catalog must neither block the child nor supply its rules."""
+    stress = ExecutionStress(spot_product_rules=(_rules(minimum="1000"), _rules("ETH-USD")))
+    replay = _replay(PortfolioLimits(), stress=stress)
+    assert replay.trade_count == 0
+    assert Decimal(replay.total_fees) == 0
+    assert replay.fee_tier_intervals == (3, 0)
 
 
 def test_replay_credits_both_entries_only_after_the_common_close() -> None:

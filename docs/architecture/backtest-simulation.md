@@ -70,8 +70,18 @@ The simulator runs every calculation inside `decimal64-half-even-v1`: precision 
 and overflow. Ambient process Decimal settings cannot change output. Result decimals are canonical
 plain strings and may use the context subnormal range down to exponent `-6206`.
 
-There is no binary floating point conversion. Exchange increment quantization remains a broker
-boundary concern; the simulator does not claim venue-valid order quantities.
+There is no binary floating point conversion. Spot quantities are continuous unless the
+run pins `execution_stress.spot_product_rules`. With a catalog, the paper and live sizer
+computes entry levels and quantities. New entries, adds, exposure trims and replacements
+must meet the strategy and venue minimums after rounding down. A half fill rounded down
+to lots (at least one lot) must clear venue minimums at the lowest of the entry, protective and
+target prices. A smaller actual fill or a gap can defeat that check. An exit below the pinned
+minimum fails the simulation, including at the terminal open.
+
+Each traded product needs its own rule. A study or portfolio can supply a shared catalog,
+including to shared-account replay. All rows enter the run fingerprint. The disclosure
+`fixed_spot_product_rules` means the snapshot applies to the entire history
+([ADR 0159](../decisions/0159-spot-order-feasibility.md)).
 
 ## Bar event ordering
 
@@ -201,14 +211,14 @@ Every simulation also returns a `thytrader-backtest-diagnostics-v1` entry funnel
 `published_backtest_results.diagnostics_json` **beside** the canonical result (not in its bytes or
 fingerprint): `signals_matched`, `entries_rested`, `entries_filled`, `entries_expired`,
 `entries_repriced`, `entries_refused_at_fill` (shared cash or remaining spot exposure room could
-not fund a fill, a pyramid add's parent closed, or a futures partial fill floored below one
-contract), `entries_unfilled_at_end`, `entries_size_capped` (a notional cap clamped the size),
+not fund a fill, a pyramid add's parent closed, a pinned spot trim failed its size checks,
+or a partial fill rounded down to zero lots or contracts), `entries_unfilled_at_end`, `entries_size_capped` (a notional cap clamped the size),
 `warmup_bars` (evaluation bars whose rule was undefined), optional `no_trade_entries_waited`
 (active entry waits on zero-volume bars after latency, omitted when zero), optional
 `fee_tier_bars` (evaluation close counts per tier under `volume_fee_schedule`),
 `skipped[{reason, count}]` with the gates `pending_entry`, `cooldown`, `max_positions`,
 `in_position`, `expiry_window` (futures) and every geometry/sizing/economic reason (including
-`net_target_below_minimum`, with futures adding `below_one_contract`),
+`net_target_below_minimum` and spot `exit_below_venue_minimum`, with futures adding `below_one_contract`),
 and `exit_reasons[{reason, count}]` (closed trades per exit reason, summing to the trade count;
 `null` on diagnostics recorded before [ADR 0093](../decisions/0093-signal-based-exits.md)).
 The model rejects an incoherent funnel: `signals_matched = entries_rested + Σ skipped` and

@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from thytrader.backtest.kernel_atr import _indicator_value, _optional_indicator_value
 from thytrader.backtest.kernel_fills import _fill_resting_entry
 from thytrader.backtest.kernel_futures import _size_contracts
+from thytrader.backtest.kernel_spot import clamp_spot_order, size_spot_order
 from thytrader.backtest.kernel_state import (
     PositionSide,
     _Book,
@@ -34,12 +35,13 @@ from thytrader.strategies.models import StrategyDefinition, can_pyramid_add, rew
 from thytrader.trading.economics import target_guard_allows
 from thytrader.trading.geometry import EntrySkipReason, entry_levels
 from thytrader.trading.models import PositionSide as RuntimePositionSide
+from thytrader.trading.sizing import quantize_to_increment
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from thytrader.backtest.kernel_state import _FuturesTerms
-    from thytrader.market_data.models import Candle
+    from thytrader.market_data.models import Candle, MarketProduct
 
 
 _CASH_CAP_HEADROOM = Decimal("1e-12")
@@ -88,6 +90,7 @@ def _match_entry(
             candle,
             costs=costs,
             exposure_room=exposure_room,
+            product=book.spot_product,
             minimum=Decimal(strategy.sizing.min_quote_notional),
         )
         if matched is None:
@@ -129,6 +132,7 @@ def _matched_quantity(
     costs: _Costs,
     exposure_room: Decimal | None,
     minimum: Decimal,
+    product: MarketProduct | None = None,
 ) -> _PendingEntry | None:
     """Recheck the remaining shared budget, then model any smaller partial execution."""
     quantity = pending.quantity
@@ -136,11 +140,25 @@ def _matched_quantity(
         if exposure_room < minimum or exposure_room <= 0:
             return None
         quantity = exposure_room / pending.limit_price
+        if product is not None:
+            bounded = clamp_spot_order(
+                pending,
+                quantity=quantity,
+                product=product,
+                minimum=minimum,
+            )
+            if isinstance(bounded, EntrySkipReason):
+                return None
+            quantity = bounded.quantity
     stress = costs.execution_stress
     if stress is not None:
         quantity *= Decimal(stress.entry_fill_fraction)
         if stress.max_entry_volume_fraction is not None:
             quantity = min(quantity, candle.volume * Decimal(stress.max_entry_volume_fraction))
+    if product is not None:
+        quantity = quantize_to_increment(quantity, product.base_increment)
+        if quantity == 0:
+            return None
     return pending if quantity == pending.quantity else replace(pending, quantity=quantity)
 
 
@@ -169,12 +187,21 @@ def _replacement(
         cash=cash,
         limit_price=candle.close,
         costs=costs,
+        product=book.spot_product,
         position=book.position,
         exposure_room=exposure_room,
     )
     if isinstance(sized, EntrySkipReason):
         return None
     quantity = min(pending.quantity, sized.quantity)
+    if book.spot_product is not None:
+        bounded = clamp_spot_order(
+            sized,
+            quantity=quantity,
+            product=book.spot_product,
+            minimum=Decimal(strategy.sizing.min_quote_notional),
+        )
+        return None if isinstance(bounded, EntrySkipReason) else bounded
     if quantity * candle.close < Decimal(strategy.sizing.min_quote_notional):
         return None
     return replace(sized, quantity=quantity)
@@ -224,6 +251,7 @@ def _maybe_rest_entry(
         costs=costs,
         cash=cash,
         limit_price=limit_price,
+        product=book.spot_product,
         position=book.position,
         exposure_room=exposure_room,
     )
@@ -242,9 +270,21 @@ def _size_at_close(
     cash: Decimal,
     limit_price: Decimal,
     position: _Position | None,
+    product: MarketProduct | None,
     exposure_room: Decimal | None,
 ) -> _PendingEntry | EntrySkipReason:
     """Use identical risk, fee, and protective-level checks for new and repriced entries."""
+    if product is not None:
+        return size_spot_order(
+            record,
+            strategy=strategy,
+            product=product,
+            position=position,
+            limit_price=limit_price,
+            cash=cash,
+            fee=costs.maker_fee_rate,
+            exposure_room=exposure_room,
+        )
     return (
         _size_entry(
             record,

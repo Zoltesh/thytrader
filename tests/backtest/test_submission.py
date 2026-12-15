@@ -132,7 +132,7 @@ def test_execution_fingerprint_embeds_the_cli_payload_shape() -> None:
         "evaluation_end": request.evaluation_end.isoformat(),
         "evaluation_start": request.evaluation_start.isoformat(),
         "random_seed": 0,
-        "simulation_semantics": "2026-12-14",
+        "simulation_semantics": "2026-12-15",
         "strategy_fingerprint": "sha256:" + "a" * 64,
     }
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

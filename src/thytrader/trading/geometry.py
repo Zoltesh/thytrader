@@ -46,6 +46,8 @@ class EntrySkipReason(StrEnum):
     NOTIONAL_BELOW_MINIMUM = "notional_below_minimum"
     QUANTITY_BELOW_VENUE_MINIMUM = "quantity_below_venue_minimum"
     NOTIONAL_BELOW_VENUE_MINIMUM = "notional_below_venue_minimum"
+    REPRICE_REMAINDER_UNCERTAIN = "reprice_remainder_uncertain"
+    EXIT_BELOW_VENUE_MINIMUM = "exit_below_venue_minimum"
     BELOW_ONE_CONTRACT = "below_one_contract"
 
 
@@ -247,6 +249,12 @@ _SKIP_DETAILS: dict[EntrySkipReason, str] = {
     ),
     EntrySkipReason.NOTIONAL_BELOW_VENUE_MINIMUM: (
         "the quantized notional is below the product's quote minimum size"
+    ),
+    EntrySkipReason.REPRICE_REMAINDER_UNCERTAIN: (
+        "the replacement exceeds the remaining quantity or risk of a prior entry"
+    ),
+    EntrySkipReason.EXIT_BELOW_VENUE_MINIMUM: (
+        "half the entry, rounded to whole lots, could not meet the product minimum at exit"
     ),
     EntrySkipReason.BELOW_ONE_CONTRACT: (
         "the futures entry rounds down to zero whole contracts within the leverage, "

@@ -44,7 +44,7 @@ _OPEN = {
     "size_fraction": "0.25",
     "entry": "limit",
     "limit_price": "50000",
-    "stop_price": "1",
+    "stop_price": "40000",
     "take_profit_price": "100000000",
 }
 

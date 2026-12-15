@@ -250,6 +250,11 @@ failures: `DESK_HARNESS_NOT_FOUND`, `DESK_HARNESS_TIMEOUT`, `DESK_HARNESS_EXIT`,
 `DESK_HARNESS_EMPTY` (journaled as `error`). `DESK_OPEN_RECOVERED` marks an applied open
 whose own journal row was lost to an interrupted write and rebuilt on recovery.
 
+The discretionary spot sizer checks whether half the requested quantity, rounded down
+to whole lots, clears venue minimums at the entry, buffered protective price and any lower
+target. A refusal leaves the proposed entry unplaced. Inspect the desk decision and
+orders before interpreting a missed trade. Keep the original size cap.
+
 ## Live desks
 
 A live desk spends real money from the account. Two steps, both the operator's decision:

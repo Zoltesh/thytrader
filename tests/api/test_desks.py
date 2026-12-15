@@ -93,7 +93,7 @@ def test_an_open_answer_funds_a_discretionary_paper_book() -> None:
                 "side": "long",
                 "size_fraction": "0.1",
                 "entry": "market",
-                "stop_price": "1",
+                "stop_price": "40000",
                 "take_profit_price": "100000000",
             },
         )

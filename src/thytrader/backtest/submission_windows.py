@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from thytrader.backtest.submission_bindings import _reference_bindings_match
+from thytrader.backtest.submission_bindings import _reference_bindings_match, require_spot_coverage
 from thytrader.backtest.submission_coverage import (
     _load_bound_manifest,
     _manifest_instant,
@@ -34,6 +34,7 @@ from thytrader.market_data.datasets import DatasetManifest, DatasetStoreError
 from thytrader.strategies.models import (
     extra_indicator_timeframe_groups,
     extra_indicator_timeframe_warmup,
+    lockstep_product_ids,
     reference_data_requirements,
     strategy_indicator_operands,
 )
@@ -51,6 +52,7 @@ def _with_evaluation_window(
     dataset_store: DatasetStore,
 ) -> BacktestSubmissionRequest:
     """Fill omitted dates from common coverage, or reject supplied dates with a suggestion."""
+    require_spot_coverage(request.execution_stress, lockstep_product_ids(strategy.definition))
     try:
         manifest = dataset_store.load_manifest(request.dataset_fingerprint)
         dataset_starts_at = _manifest_instant(manifest.starts_at)

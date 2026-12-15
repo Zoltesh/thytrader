@@ -264,7 +264,11 @@ uses independent fixed allocations. Portfolio caps and shared volume are not sim
 in that baseline. State this limitation when reporting it. Fills are simulated from candles.
 
 Use `--shared-account` for a second simulation sharing portfolio exposure and loss limits.
-`--volume-fee-schedule-file` also enables it and shares rolling spot turnover. Read
+`--volume-fee-schedule-file` also enables it and shares rolling spot turnover.
+The object in `--execution-stress-file` can include a single
+[spot product catalog](../thytrader-research/references/execution-costs.md#spot-venue-minimums)
+covering every product traded by any sleeve. Independent children and shared replay both
+apply those fixed rules. Read
 `account_replay` separately from the baseline. The two runs can have different trade counts
 and drawdowns. See [account replay](references/account-replay.md) for inputs and examples.
 

@@ -79,6 +79,7 @@ from thytrader.backtest.kernel_futures import (
     _liquidate,
 )
 from thytrader.backtest.kernel_results import _equity_point, _evaluated_no_trade_bars, _summary
+from thytrader.backtest.kernel_spot import check_spot_exit, pinned_spot_product
 from thytrader.backtest.kernel_state import (
     BacktestSimulationError,
     PositionSide,
@@ -271,8 +272,10 @@ def _simulate_books(
     interval = _bar_interval(specification, strategy)
     bar = interval.duration
     product_ids = lockstep_product_ids(strategy)
+    stress = specification.costs.execution_stress
     books = {
         product_id: _Book(
+            spot_product=pinned_spot_product(stress, product_id),
             product_id=product_id,
             candle_by_start=_candle_map(specification, candles_by_product[product_id], interval),
             records={record.candle_starts_at: record for record in traces[product_id].records},
@@ -461,6 +464,7 @@ def _finish_books(
             fee_rate=costs.taker_fee_rate,
             bar_duration=bar,
         )
+        check_spot_exit(book.spot_product, trade)
         trades.append(trade)
         tally.closed(trade)
         book.position = None
@@ -542,6 +546,7 @@ def _record_close(
     so it never reopens the book later, during cooldown or otherwise.
     """
     if trade is not None:
+        check_spot_exit(book.spot_product, trade)
         trades.append(trade)
         tally.closed(trade)
         book.cooldown_bars = strategy.entry.cooldown_bars

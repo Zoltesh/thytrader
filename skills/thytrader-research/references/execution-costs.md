@@ -78,3 +78,41 @@ target is −0.14008 quote units. A non-gap stop uses its executable bid or ask 
 adverse slippage. Spread can change when the trigger is reached. This check omits
 funding, gaps and liquidation. A futures backtest gets contract size from its bound
 instrument and uses `futures.fee_per_contract`.
+
+## Spot venue minimums
+
+Read `uv run thytrader-operator products` and record the observation time separately.
+Copy only the six fields below for each traded spot product. Set the following object
+as `execution_stress` or use it as the contents of `--execution-stress-file` where
+supported. The example uses synthetic sizes.
+
+```json
+{
+  "spot_product_rules": [
+    {
+      "product_id": "BTC-USD",
+      "price_increment": "0.01",
+      "base_increment": "0.0001",
+      "quote_increment": "0.01",
+      "base_min_size": "0.0001",
+      "quote_min_size": "1"
+    }
+  ]
+}
+```
+
+Supply 1–64 unique rows in ascending `product_id` order. Use positive decimal strings
+with up to 18 digits on either side of the point and no exponent. Include all traded
+products across studies or sleeves. Reference-only series need no row. A missing
+traded product fails simulation. Futures reject this input.
+
+Every row enters the fingerprint. Verify `fixed_spot_product_rules` on the result.
+The model applies the snapshot to the entire window. Record the risk of using today's
+rules on historical data. Omitting the field keeps continuous spot sizing.
+
+An entry must cover the strategy floor and the venue minima after lot rounding.
+Half the quantity rounded down to lots (at least one lot) must also meet venue minima
+at the lowest entry, stop, buffered protective limit or target. Look for
+`exit_below_venue_minimum` in entry skips. A partial rounded down to zero lots is a
+refused fill. If a gap or smaller partial leaves an actual exit below the pinned
+minimum, the run fails. Retain that failure in the comparison.

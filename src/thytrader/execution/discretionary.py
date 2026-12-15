@@ -38,6 +38,7 @@ from thytrader.trading.geometry import (
     bracket_is_valid,
     entry_bar_bucket,
     entry_order_side,
+    entry_skip_detail,
     exit_order_side,
     paper_stop_fill_price,
     paper_stop_hit,
@@ -58,6 +59,7 @@ from thytrader.trading.models import (
     with_runtime,
 )
 from thytrader.trading.sizing import quantize_to_increment
+from thytrader.trading.spot_sizing import spot_size_skip
 
 if TYPE_CHECKING:
     from datetime import datetime
@@ -347,6 +349,17 @@ def _size_entry(
     notional = quantity * entry
     if notional < product.quote_min_size:
         raise ExecutionConflictError("Notional is below the product quote minimum.")
+    skip = spot_size_skip(
+        quantity=quantity,
+        entry_price=entry,
+        stop_price=stop,
+        target_price=target,
+        side=request.side,
+        product=product,
+        minimum=Decimal(0),
+    )
+    if skip is not None:
+        raise ExecutionConflictError(entry_skip_detail(skip))
     return _SizedEntry(
         quantity=quantity,
         notional=notional,
