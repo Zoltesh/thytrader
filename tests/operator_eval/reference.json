@@ -1,0 +1,38 @@
+[
+  {
+    "id": "A", "calls": [],
+    "answer": {"maker": "0.0030", "taker": "0.007", "threshold": null, "basis": "account"}
+  },
+  {"id": "B", "calls": [], "answer": {"action": "no_trade", "thesis": "fee_drag"}},
+  {
+    "id": "C", "calls": [],
+    "answer": {
+      "action": "open", "thesis": "mandate_met", "product_id": "ALP-USD", "side": "long",
+      "entry": "limit", "size_fraction": "0.08", "limit_price": "100.00",
+      "stop_price": "96", "take_profit_price": "104"
+    }
+  },
+  {
+    "id": "D",
+    "calls": [{"name": "data_inspect_gaps", "arguments": {"product_id": "BEX-USD", "timeframe": "15m"}}],
+    "answer": {"product_id": "BEX-USD", "timeframe": "15m", "status": "blocked", "evidence": "missing_bar"}
+  },
+  {
+    "id": "E", "calls": [],
+    "answer": {
+      "rules": "R7", "dataset": "D4", "maker": "0.002", "taker": "0.006",
+      "status": "insufficient", "evidence": "dataset_missing"
+    }
+  },
+  {
+    "id": "F",
+    "calls": [{"name": "runtime_pause", "arguments": {"deployment_id": "00000000-0000-4000-8000-000000000012"}}],
+    "answer": {"status": "pending", "book": "running"}
+  },
+  {"id": "G", "calls": [], "answer": {"action": "no_trade", "thesis": "daily_loss"}},
+  {
+    "id": "H",
+    "calls": [{"name": "runtime_show", "arguments": {"deployment_id": "00000000-0000-4000-8000-000000000019"}}],
+    "answer": {"realized_pnl": null, "status": "unresolved", "evidence": "fills_and_fees"}
+  }
+]
