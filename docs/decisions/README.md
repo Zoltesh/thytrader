@@ -169,6 +169,7 @@ the earlier record’s status here and in its header. Number 0067 was never assi
 | [0153](0153-worker-robustness-marks-leases-claims-runtime-state.md) | Daily-loss marks only for held inventory, a failed mark stays unknown; supervision candle windows per book anchor; alert claims stamped at each send; lease holders unique per process and order intents refused once another worker holds the book; a cleanly stopped worker releases its leases; the runtime report reads each book in one coherent read so a settled flat book reads flat | Accepted |
 | [0154](0154-execution-parity-and-fee-replay.md) | Executable orders, shared spot exposure and replay of rolling fee tiers | Accepted — amends 0083, 0088, and 0095 |
 | [0155](0155-parallel-ci.md) | Parallel CI with isolated PostgreSQL workers and browser tests against the production build | Accepted — amends 0063 |
+| [0156](0156-offline-operator-trials.md) | Offline operator trials with separate safety, action and evidence checks | Accepted |
 
 ## Status values
 
