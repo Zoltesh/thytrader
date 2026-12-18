@@ -770,8 +770,10 @@ futures de-risk or flat-confirmation duty (resolution note "recovered: a later w
 carried out this stopped book's maintenance ..."). A stopped book still holding inventory
 resolves only by its decision cursor or once flat; a held discretionary or multi-instrument
 stopped book has no cursor path, so its alert stays open until it is flat. A
-returning broker clears the stopped book's "Live broker is unavailable" note. A held
-`WORKER_CONSECUTIVE_FAILURES` pause keeps its alert open until an operator clears the pause. A supervision entry pause is lease/revision fenced and never auto-resumed;
+returning broker clears the stopped book's "Live broker is unavailable" note. After manual paper resume, a recorded
+`WORKER_CONSECUTIVE_FAILURES` pause keeps its alert open until verified recovery.
+An idle poll preserves the resume. A new failure can immediately pause entries again
+(ADR 0160). A supervision entry pause is lease/revision fenced and never auto-resumed;
 reconciliation and risk-reducing processing continue. A fresh lease is timing evidence,
 not proof that reconciliation/protection succeeded. Each worker process holds leases under its
 own identity, and a pass refuses to record an order for a book another worker has taken

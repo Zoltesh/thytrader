@@ -743,7 +743,10 @@ on missing positions or terminal status; independent authoritative checks may st
 expiries indicate unknown age/possible clock skew, not verified freshness. Worker error counts persist across
 restart; observing a held supervision pause does not fabricate additional errors. A
 `WORKER_BOOK_FAILURES` alert and the `WORKER_CONSECUTIVE_FAILURES` pause note record the last
-exception type (`last error: <Type>`), never its message.
+exception type (`last error: <Type>`) when available, never its message. A detail beginning
+`WORKER_CONSECUTIVE_FAILURES: entries paused after` means the worker observed the saved
+pause. After manual paper resume this alert can remain open with an unchanged count
+until the next verified decision. Check the current deployment status separately.
 
 Delivery timestamps never refresh safety evidence. Notification attempts use durable claims
 and a stable ID per page, one per alert and severity (`uuid5(alert id, "severity:<severity>")`;
