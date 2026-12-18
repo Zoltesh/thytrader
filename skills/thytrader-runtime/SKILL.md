@@ -90,6 +90,10 @@ explicit flatten; local flatness alone cannot retire supervision. Neither restar
 resume nor recovered margin clears these duties; there is no manual-clear command. See
 [live futures policy](references/live-futures-policy.md) (start, stop/flatten, disarm) and ADR 0135.
 
+For a paper `WORKER_CONSECUTIVE_FAILURES` pause, check the failure and the saved
+pause observation before resuming. Follow the [working entry checks](references/working-entries.md)
+to verify the resume between decisions (ADR 0160).
+
 UTC day-open and high-water baselines persist
 across pause. Discover lease/lifecycle/latch fields on `thytrader-operator runtime` and capital
 on `thytrader-runtime show`.

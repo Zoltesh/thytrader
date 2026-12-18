@@ -189,6 +189,11 @@ def _may_pause_for_failures(
     )
 
 
+# Re-observing the persisted pause copies this note into the open alert without
+# incrementing its count. A raised cycle always writes a distinct failure finding.
+_APPLIED_PAUSE = "WORKER_CONSECUTIVE_FAILURES: entries paused after "
+
+
 async def _pause_repeatedly_failing_books(
     store: ExecutionStore,
     application: AlertApplication,
@@ -199,7 +204,9 @@ async def _pause_repeatedly_failing_books(
 ) -> None:
     """Fence entry pauses, including a threshold persisted before a worker crash."""
     by_id = {deployment.id: deployment for deployment in deployments}
-    alerts = {row.id: row for row in (*outstanding, *(item.alert for item in application.changes))}
+    alerts = {item.alert.id: item.alert for item in application.changes}
+    # The complete read follows apply and can already contain a newer incident update.
+    alerts.update((row.id, row) for row in outstanding)
     for alert in alerts.values():
         if alert.code is not AlertCode.WORKER_BOOK_FAILURES:
             continue
@@ -212,10 +219,19 @@ async def _pause_repeatedly_failing_books(
             continue
         if not _may_pause_for_failures(deployment, alert.occurrences, consecutive_failure_cycles):
             continue
+        # A running paper book with a recorded pause has since been resumed.
+        # Leave its evidence open until verified recovery. An unapplied threshold
+        # (including a crash before the save) or a new failure still fences entries.
+        if (
+            deployment.mode is DeploymentMode.PAPER
+            and alert.deployment_id == deployment.id
+            and alert.detail.startswith(_APPLIED_PAUSE)
+        ):
+            continue
         error_type = failure_error_type(alert.detail)
         last_error = "" if error_type is None else f" (last error: {error_type})"
         detail = (
-            f"WORKER_CONSECUTIVE_FAILURES: entries paused after {alert.occurrences} failed "
+            f"{_APPLIED_PAUSE}{alert.occurrences} failed "
             f"supervision cycles{last_error}; exits and reconciliation continue. Operator "
             "review required; resume is manual."
         )
